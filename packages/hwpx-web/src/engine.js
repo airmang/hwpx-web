@@ -57,9 +57,17 @@ export async function loadHwpx(o = {}) {
     await micropip.install(`${w.name}==${w.version}`, { deps: false });
   }
 
+  // Pinned single-module fixes. The path is found without importing the
+  // package (an import would load the old module first and keep it), and
+  // anything already imported from that package is dropped afterwards.
   for (const patch of VERSIONS.patches || []) {
-    const file = py.runPython(`import importlib.util as u; u.find_spec("${patch.module}").origin`);
+    const file = py.runPython(`import sysconfig, os; os.path.join(sysconfig.get_paths()["purelib"], *"${patch.module}".split(".")) + ".py"`);
     py.FS.writeFile(file, await fetchBytes(patch.url));
+    py.runPython(`import sys, importlib
+top = "${patch.module}".split(".")[0]
+for name in [m for m in sys.modules if m == top or m.startswith(top + ".")]:
+    del sys.modules[name]
+importlib.invalidate_caches()`);
   }
 
   say(2);

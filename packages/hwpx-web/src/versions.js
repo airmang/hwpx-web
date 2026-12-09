@@ -13,7 +13,7 @@ export const VERSIONS = {
       // python-hwpx-automation preview renderer: Hancom-fidelity fixes (inline tables seated on their line,
       // header/footer pictures, per-run fonts). Drop when a release includes it.
       module: "hwpx_automation.preview.layout_preview",
-      url: "https://cdn.jsdelivr.net/gh/airmang/python-hwpx-automation@7227786a6d07737f03d093eaad74515925cc17e6/src/hwpx_automation/preview/layout_preview.py",
+      url: "https://cdn.jsdelivr.net/gh/airmang/python-hwpx-automation@8ca1b1e71f312866543a1b2b8f0f801dc4fc655b/src/hwpx_automation/preview/layout_preview.py",
     },
   ],
   pyodidePackages: { base: ["micropip", "lxml", "pydantic"], exam: ["pillow"] },
