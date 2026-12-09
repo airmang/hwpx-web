@@ -7,7 +7,7 @@
   Gemini re-runs a Canvas app in a fresh sandbox origin on every edit, so the app's own storage is
   empty each time. This page always has the same origin, so when the app embeds it, its IndexedDB
   is the same across runs (storage is keyed by the top-level site, gemini.google.com, plus this origin).
-  It stores only what the app sends: an AES-GCM encrypted file under a random id. The key never comes
+  It stores only what the app sends: an AES-GCM encrypted file under a random id (or a room id, see below). The key never comes
   here; it stays in the conversation (the DOC). Nothing is sent over the network. Entries expire.
 -->
 <script>
@@ -39,6 +39,9 @@ async function prune() {
 addEventListener("message", async (e) => {
   const m = e.data;
   if (!m || m.hwpxKeep !== 1 || typeof m.id !== "string" || !/^[A-Za-z0-9_-]{8,64}$/.test(m.id)) return;
+  // Room slots ("r…", see canvas.js) are named by a secret in the chat, not by random bytes, so they
+  // are served only to Gemini Canvas frames (and local tests).
+  if (m.id[0] === "r" && !/(\.usercontent\.goog|\.test|^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?)$/.test(e.origin)) return;
   const reply = (o) => e.source && e.source.postMessage(Object.assign({ hwpxKeep: 1, seq: m.seq }, o), e.origin === "null" ? "*" : e.origin);
   try {
     if (m.op === "put" && m.data instanceof ArrayBuffer && m.data.byteLength <= MAX_BYTES) {

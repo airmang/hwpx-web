@@ -86,7 +86,7 @@ def preview_pages(path: str, title: str = "문서") -> dict:
 
     Page and line breaks are the engine's estimate of Hancom's; the tier/badge say so honestly.
     """
-    # Hancom-fidelity renderer (per-run fonts, seated inline tables) ships in python-hwpx-automation 8.3.0.
+    # Hancom-fidelity renderer (per-run fonts, seated inline tables) ships in python-hwpx-automation 8.3.x.
     from hwpx_automation.preview import render_layout_preview
 
     p = render_layout_preview(Path(path).read_bytes(), mode="pages", title=title)
