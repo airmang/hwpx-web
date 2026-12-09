@@ -368,6 +368,8 @@ export async function mountDoc(DOC, { root = document.body, 방 = "" } = {}) {
     try {
       const hwpx = await loadHwpx({ features: [], onProgress: (p) => { st.textContent = p.label; } });
       const name = `${stem(orig.meta.name)}_고침.hwpx`;
+      document.title = `${stem(orig.meta.name)} (고침)`;
+      root.querySelector(".dc-bar .t").textContent = document.title;
       // Edits already made in this chat are kept as a file; only new requests go to Gemini, so
       // earlier edits never change under the teacher. If the list was rewritten, start over.
       const cur = await roomGet(room, "c");
@@ -391,7 +393,7 @@ export async function mountDoc(DOC, { root = document.body, 방 = "" } = {}) {
       await tick();
       showPages(pages, hwpx.previewPages(bytes, name));
       actions.replaceChildren(saveLink(bytes, name, "고친 문서 내려받기", "primary"));
-      if (cannot.length) note(`이건 고치지 못했어요: ${cannot.join(" / ")}. 채팅에서 어느 자리인지 더 자세히 말해 주세요.`);
+      if (cannot.length) note(`이건 고치지 못했어요: ${cannot.map((c) => String(c).trim().replace(/[.。]+$/, "")).join(" / ")}. 채팅에서 어느 자리인지 더 자세히 말해 주세요.`);
       if (report.not_found?.length) note(`이 말은 문서에서 찾지 못했어요: ${report.not_found.join(", ")}`);
       if (report.overflow?.length) note(`글이 길어 칸을 넘칠 수 있어요: ${report.overflow.join(", ")}`);
       note("미리보기는 엔진이 실제 파일을 그린 화면이에요. 쪽·줄 나눔은 추정이라 한/글과 조금 다를 수 있어요.", "info");
