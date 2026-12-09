@@ -36,6 +36,11 @@ python-hwpx 7.2.1, 헤드리스 Chrome 158, Web Worker 안에서 실행했습니
 
 원자료는 [`results/2026-12-09/`](results/2026-12-09/)에 있습니다.
 
+## 놀이터 (Playground)
+
+[`apps/playground/`](apps/playground/README.md): 브라우저에서 python-hwpx 코드를 실행하고 결과를 쪽 모양으로 미리 보는 정적 사이트.
+`npm run playground:build && npm run playground:serve`.
+
 ## 구조
 
 ```
