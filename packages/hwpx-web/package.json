@@ -7,6 +7,7 @@
   "exports": {
     ".": "./src/index.js",
     "./ui": "./src/ui.js",
+    "./canvas": "./src/canvas.js",
     "./package.json": "./package.json"
   },
   "files": ["src", "python", "school", "NOTICE", "README.md"],

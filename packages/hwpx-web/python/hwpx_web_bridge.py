@@ -97,7 +97,9 @@ def form_kits() -> dict:
         forms = {}
         for name, spec in (kit.get("서식") or {}).items():
             if spec.get("파일") and (kit_dir / spec["파일"]).exists():
-                forms[name] = {"fields": list((spec.get("기본값") or {}).keys()), "defaults": spec.get("기본값") or {}}
+                defaults = spec.get("기본값") or {}
+                fields = list(defaults) + [k for k in (spec.get("칸") or {}) if k not in defaults]
+                forms[name] = {"fields": fields, "defaults": defaults}
         if forms:
             out[kit_dir.name] = {"name": kit.get("이름", kit_dir.name), "about": kit.get("설명", ""), "forms": forms}
     return out

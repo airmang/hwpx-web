@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // hwpx-web/ui: a small, dependency-free UI kit so Canvas apps look finished, not generated.
 // Design rules follow google-gemini/demolab gemini-frontend-design: utility layout with no hero,
-// two families (Pretendard + Noto Serif KR for titles), three body sizes, no decorative chips, no nested cards.
+// two families (Gowun Batang for titles and paper, Gowun Dodum for UI), three body sizes, no decorative chips, no nested cards.
 // Look: a Korean school form, not an app. White paper, black rules, square corners, one red (seal) mark.
 // Every helper returns a plain DOM element. Styles are injected once.
 
 const FONTS = [
-  "https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css",
-  "https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@500;700&display=swap",
+  "https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&family=Gowun+Dodum&display=swap",
 ];
 
 const CSS = `
@@ -15,10 +14,11 @@ const CSS = `
   --paper:#fff;--band:#f3f3f1;--ink:#111;--muted:#555;--rule:#111;--hair:#cfcfcf;--field:#8c8c8c;
   --seal:#c0262d;--seal-soft:#fbeeee;--warn:#7a4b00;--warn-soft:#fbf3e3;
   --text-heading:17px;--text-body:15px;--text-sm:13px;--ease:cubic-bezier(.22,1,.36,1);
-  --serif:"Noto Serif KR","Nanum Myeongjo","AppleMyungjo","Batang",serif;
+  --serif:"Gowun Batang","AppleMyungjo","Batang",serif;
+  --sans:"Gowun Dodum",-apple-system,"Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;
 }
 *{box-sizing:border-box;border-radius:0}
-html,body{margin:0;background:var(--paper);color:var(--ink);font-family:"Pretendard Variable",Pretendard,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;
+html,body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--sans);
   font-size:var(--text-body);line-height:1.6;-webkit-font-smoothing:antialiased;word-break:keep-all;font-variant-numeric:tabular-nums}
 .hw-shell{max-width:860px;margin:0 auto;padding:36px 24px 72px}
 .hw-head{display:flex;align-items:flex-end;gap:16px;padding-bottom:14px;border-bottom:3px double var(--rule)}
@@ -318,3 +318,4 @@ export function toast(text, kind = "") {
 }
 
 export const ui = { h, app, card, section, grid, row, rowEnd, spacer, field, button, chips, segmented, dropzone, note, issues, paper, table, fileCard, toast };
+export { inject as injectStyles };
