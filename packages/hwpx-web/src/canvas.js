@@ -39,8 +39,6 @@ html,body{background:#ecece9}
 .dc-drop{margin:26px 0 0;border:1.5px dashed #9a9a96;padding:18px 16px;font-family:var(--sans);font-size:14.5px;color:#333;cursor:pointer;background:#fbfbf9}
 .dc-drop.over{border-color:var(--ink);background:#f1f1ec}
 .dc-drop b{display:block;font-family:var(--serif);font-size:16px;margin-bottom:4px;color:var(--ink)}
-.dc-text{width:100%;font:13px/1.5 ui-monospace,Menlo,monospace;border:1px solid var(--rule);padding:8px;background:#fff;resize:vertical}
-.dc-copy{max-width:794px;margin:0 auto 12px;padding:0 12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:var(--text-sm)}
 @media (max-width:820px){.dc-empty,.dc-wait{padding:36px 20px;margin:16px 8px}}
 `;
 
@@ -123,7 +121,7 @@ async function loadFile() {
 // Gemini re-runs the Canvas app in a new iframe with a new random origin on every edit (and on
 // expand), so the app's own storage is always empty. A small page at a fixed address (VERSIONS.keep),
 // embedded hidden, has the same storage on every run. The file is encrypted here (AES-GCM); the
-// key ("열쇠") is never sent there. It goes into the conversation via DOC, so only this chat can open it.
+// key never goes there. Older chats carried the key ("열쇠") in DOC; new ones derive it from 방 (below).
 const b64u = { enc: (u8) => btoa(String.fromCharCode(...u8)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""),
   dec: (s) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((s.length + 3) % 4)), (c) => c.charCodeAt(0)) };
 let keepP = null;
@@ -154,22 +152,6 @@ function keepBox() {
     document.body.appendChild(f);
   });
   return keepP;
-}
-async function keepPut(f) {
-  try {
-    const box = await keepBox(); if (!box) return null;
-    const id = b64u.enc(crypto.getRandomValues(new Uint8Array(12)));
-    const raw = crypto.getRandomValues(new Uint8Array(32));
-    const key = await crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["encrypt"]);
-    const iv = crypto.getRandomValues(new Uint8Array(12));
-    const name = new TextEncoder().encode(f.name);
-    const plain = new Uint8Array(2 + name.length + f.bytes.length);
-    plain[0] = name.length >> 8; plain[1] = name.length & 255; plain.set(name, 2); plain.set(f.bytes, 2 + name.length);
-    const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, plain));
-    const data = new Uint8Array(12 + ct.length); data.set(iv); data.set(ct, 12);
-    const r = await box.put(id, data.buffer);
-    return r.ok ? `${id}.${b64u.enc(raw)}` : null;
-  } catch (e) { console.warn("[hwpx-web] keep put failed", e); return null; }
 }
 async function keepGet(열쇠) {
   try {
@@ -271,7 +253,7 @@ const stem = (n) => String(n || "문서").replace(/\.(hwpx?|HWPX?)$/, "");
  *   { kind:"수행평가", markdown:"---\nkit: standard\ntitle: ...\ntotal: 10\n---\n\n## 발문 {3점} ..." }
  *   { kind:"문서", title:"...", paragraphs:["..."] }
  *   { kind:"고치기", 요청:["학교명을 과천중학교로", "2025를 2026으로"] }   (file dropped in this chat; needs 방)
- *   { kind:"고치기", 파일:"작년.hwp", 열쇠:"…", 고쳐쓰기:{ "s0p3": "새 글" }, 바꾸기:[{ 찾기:"2025", 바꿀글:"2026" }] }
+ *   (older chats: { kind:"고치기", 파일, 열쇠, 고쳐쓰기, 바꾸기 } still opens)
  */
 export async function mountDoc(DOC, { root = document.body, 방 = "" } = {}) {
   const room = await roomOf(방);
@@ -323,26 +305,7 @@ export async function mountDoc(DOC, { root = document.body, 방 = "" } = {}) {
         ready(hwpx);
         return;
       }
-      const 열쇠 = await keepPut(f);
-      const keyPart = 열쇠 ? `, 열쇠: ${JSON.stringify(열쇠)}` : "";
-      const ask = `Canvas에 내 파일 "${f.name}"을 열었어. 아래는 그 글이야. 고칠 때는 DOC를 { kind: "고치기", 파일: ${JSON.stringify(f.name)}${keyPart}, 고쳐쓰기: { "[ ] 안의 번호": "새 글" }, 바꾸기: [{ 찾기: "…", 바꿀글: "…" }] } 로 써 줘.${열쇠 ? " 열쇠 값은 한 글자도 바꾸지 말고 매번 그대로 둬." : ""}\n\n${r.outline}${r.complete ? "" : "\n…(글이 길어 앞부분만)"}`;
-      // Gemini's Canvas frame has no clipboard-write permission and no modals, so the async clipboard
-      // API and prompt() both fail silently there. Copy from a real textarea (execCommand works on a
-      // click), and leave it on screen, selected, in case the copy is still refused.
-      const box = h("textarea", { class: "dc-text", readonly: "", rows: "6", "aria-label": "Gemini에게 붙여 넣을 글" });
-      box.value = ask;
-      const copy = async () => {
-        box.hidden = false;
-        box.focus();
-        box.select();
-        let ok = false;
-        try { ok = document.execCommand("copy"); } catch { ok = false; }
-        if (!ok) { try { await navigator.clipboard.writeText(ask); ok = true; } catch { ok = false; } }
-        toast(ok ? "복사했어요. 채팅창에 붙여 넣고 고칠 내용을 말씀하세요" : "아래 글이 선택되어 있어요. Ctrl+C(맥은 ⌘+C)로 복사해 채팅창에 붙여 넣으세요");
-      };
-      box.hidden = true;
-      notes.append(h("div", { class: "dc-copy" }, h("button", { class: "hw-btn primary", type: "button", onclick: copy }, "글 복사"),
-        h("span", null, "‘글 복사’를 누르고 채팅창에 붙여 넣은 뒤, 고칠 내용을 말씀하세요.")), h("div", { class: "dc-copy" }, box));
+      note(room ? "파일을 이 브라우저에 보관하지 못했어요. 브라우저가 저장을 막고 있으면 고친 뒤에 파일을 한 번 더 놓아야 해요." : "이 Canvas에는 방 번호가 없어 파일을 기억할 수 없어요. 노트북 요청 사항(또는 시작 규칙)을 최신으로 바꾼 뒤 새 채팅에서 다시 해 주세요.", "warn");
       ready(hwpx);
     } catch (e) { fail(e); }
   };
