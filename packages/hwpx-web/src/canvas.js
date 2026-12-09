@@ -16,10 +16,10 @@ html,body{background:#ecece9}
 .dc-notes{max-width:794px;margin:16px auto 0;padding:0 12px}
 .dc-notes .hw-note{margin:0 0 8px;font-size:var(--text-sm)}
 .dc-wrap{padding:20px 12px 64px}
-.dc-pages{max-width:900px;margin:0 auto}
-.dc-slot{width:100%;overflow:hidden;margin:0 auto 4px}
-.dc-frame{display:block;width:900px;border:0;transform-origin:0 0;background:transparent}
-.dc-tabs{max-width:900px;margin:0 auto 8px;padding:0 12px}
+.dc-pages{max-width:1123px;margin:0 auto}
+.dc-slot{width:794px;max-width:100%;overflow:hidden;margin:0 auto 18px;background:#fff;box-shadow:0 0 0 1px #cfd4dc,0 6px 18px rgba(15,23,42,.16)}
+.dc-frame{display:block;width:794px;border:0;transform-origin:0 0;background:#fff}
+.dc-tabs{max-width:794px;margin:0 auto 8px;padding:0 12px}
 .dc-wait,.dc-empty{background:var(--paper);max-width:794px;margin:12mm auto;padding:72px 60px;box-shadow:0 0 0 1px #cfd4dc,0 6px 18px rgba(15,23,42,.16);font-family:var(--serif);text-align:center}
 .dc-wait{color:var(--muted);min-height:400px;display:grid;place-items:center}
 .dc-empty{min-height:700px;display:grid;place-items:center}
@@ -49,23 +49,33 @@ export function explain(msg) {
 // The preview is drawn by our engine from the real .hwpx file (python-hwpx-automation layout preview),
 // so what you see is what you download. Page and line breaks are the engine's estimate of Hancom's.
 
-const PAGE_W = 900; // engine page documents are A4 (210mm) plus 12mm padding each side
+const A4_W = 794; // 210mm at 96dpi; the real width comes from the page itself
+// Page documents are made for one-page capture (no padding, no shadow). Hide the engine's debug
+// outlines so the sheet looks like 한/글; the paper edge and shadow come from .dc-slot.
+const PAGE_FIX = `<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nanum+Gothic:wght@400;700;800&family=Nanum+Myeongjo:wght@400;700;800&display=swap"><style>html,body{margin:0!important;padding:0!important;background:#fff!important;overflow:hidden}
+[data-approx]{outline:none!important}.hwpx-engine-page[data-float-overflow=true]{outline:none!important}</style>`;
 
 function framePage(html) {
-  const f = h("iframe", { class: "dc-frame", title: "문서 미리보기", sandbox: "allow-same-origin" });
-  f.srcdoc = html;
+  const f = h("iframe", { class: "dc-frame", title: "문서 미리보기", sandbox: "allow-same-origin", scrolling: "no" });
+  f.srcdoc = html.replace("</head>", `${PAGE_FIX}</head>`);
+  const slot = h("div", { class: "dc-slot" }, f);
   const fit = () => {
     const d = f.contentDocument;
-    if (!d?.documentElement) return;
-    const scale = Math.min(1, (f.parentElement?.clientWidth || PAGE_W) / PAGE_W);
-    const hgt = d.documentElement.scrollHeight;
+    const pg = d?.querySelector(".hwpx-preview-page");
+    if (!pg) return;
+    const w = Math.ceil(pg.getBoundingClientRect().width) || A4_W;
+    f.style.width = `${w}px`;
+    const hgt = Math.ceil(Math.max(pg.scrollHeight, d.documentElement.scrollHeight));
     f.style.height = `${hgt}px`;
+    const avail = (slot.parentElement?.clientWidth || w) - 0;
+    const scale = Math.min(1, avail / w);
     f.style.transform = scale < 1 ? `scale(${scale})` : "";
-    f.parentElement.style.height = `${Math.ceil(hgt * scale)}px`;
+    slot.style.width = `${Math.floor(w * scale)}px`;
+    slot.style.height = `${Math.ceil(hgt * scale)}px`;
   };
   f.addEventListener("load", () => { fit(); setTimeout(fit, 400); });
   addEventListener("resize", fit);
-  return h("div", { class: "dc-slot" }, f);
+  return slot;
 }
 
 function showPages(box, pv) {
