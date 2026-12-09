@@ -157,11 +157,6 @@ function docTitle(D) {
   return D.title || "문서";
 }
 
-export function normalizeExam(md) {
-  return md.replace(/\r\n?/g, "\n").replace(/^\s*\n/, "")
-    .replace(/^(#{2,3}\s+\d+\.\s*)\[\s*(\d+(?:\.\d+)?)\s*점\s*\]/gm, (_, head, p) => `${head}[${Number(p).toFixed(1)}점]`);
-}
-
 function build(hwpx, D, title) {
   const name = `${safeName(title)}.hwpx`;
   if (D.kind === "양식") {
@@ -178,8 +173,6 @@ function build(hwpx, D, title) {
     return Object.assign([{ name, bytes: r.bytes }], { warnings: r.warnings || [] });
   }
   if (D.kind === "시험지") {
-    // exam_kit reads points only as "[20.0점]" (one decimal); "[20점]" or "[20 점]" would count as no points.
-    D = { ...D, markdown: normalizeExam(D.markdown || "") };
     const stem = safeName(title).replace(/\s+/g, "_");
     const r = hwpx.composeExam(D.markdown || "", { stem });
     if (!r.ok) throw Object.assign(new Error("원고 형식을 확인해 주세요"), { lint: r.lint });

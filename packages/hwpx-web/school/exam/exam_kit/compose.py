@@ -470,8 +470,17 @@ def _body_region(doc: HwpxDocument, kit: Kit) -> tuple[int, int]:
     return prof.body_start, prof.body_end
 
 
+def _set_marker_char_pr(doc: HwpxDocument, kit: Kit, number_char_pr: str | None) -> str:
+    """양식에 세트 표지 견본이 없을 때 쓸 글자 모양 — 문항 번호 글자 모양(글자 번호 양식), 없으면 본문(normal) 스타일
+    글자 모양에서 킷 set_marker의 높이·굵게만 바꾼 것(같은 모양이 있으면 재사용)."""
+    sm = kit.set_marker
+    base = number_char_pr or style_ids(doc)[kit.styles["normal"]][2]
+    return doc.styles.ensure_run(base_char_pr_id_ref=base, size=sm["char_height"] / 100, bold=bool(sm["bold"]))
+
+
 def harvest_samples(doc: HwpxDocument, kit: Kit) -> Samples:
-    """샘플 구역에서 〈보기〉(4×5)·자료(3×3) 견본 표와 세트 표지 charPr를 뜬다 — 못 찾으면 '양식이 바뀌었다'."""
+    """샘플 구역에서 〈보기〉(4×5)·자료(3×3) 견본 표와 세트 표지 charPr를 뜬다 — 견본 표가 없으면 '양식이 바뀌었다'.
+    세트 표지 견본이 없는 양식(세트 문항이 없는 시험지)은 킷 set_marker 값으로 글자 모양을 짓는다."""
     start, end = _body_region(doc, kit)
     ids = style_ids(doc)
     paras = list(doc.sections[0].paragraphs)[start:end + 1]
@@ -482,12 +491,9 @@ def harvest_samples(doc: HwpxDocument, kit: Kit) -> Samples:
     표지_re = re.compile(sm["pattern"])
     표지 = next((r.get("charPrIDRef") for p in paras for r in p.element.findall(q("hp", "run"))
                if 표지_re.match("".join(r.itertext()).strip())), None)
-    실패 = [what for what, v in (("〈보기〉 견본", 보기), ("자료 견본", 자료), ("세트 표지 [a∼b]", 표지)) if v is None]
+    실패 = [what for what, v in (("〈보기〉 견본", 보기), ("자료 견본", 자료)) if v is None]
     if 실패:
         raise ValueError("양식이 바뀌었다: 샘플 구역에 " + ", ".join(실패) + " 없음")
-    cp = doc.styles.char_property(표지)
-    if cp is None or cp.attributes.get("height") != str(sm["char_height"]) or ("bold" in cp.child_attributes) != sm["bold"]:
-        raise ValueError(f"양식이 바뀌었다: 세트 표지 charPr {표지}가 킷 set_marker(높이 {sm['char_height']}, 굵게 {sm['bold']})와 다르다")
     번호 = None
     if kit.number["mode"] == "literal":
         번호_re = re.compile(kit.number["sample_pattern"])
@@ -495,6 +501,11 @@ def harvest_samples(doc: HwpxDocument, kit: Kit) -> Samples:
                    if 번호_re.match("".join(t.text or "" for t in r.findall(q("hp", "t"))))), None)
         if 번호 is None:
             raise ValueError("양식이 바뀌었다: 샘플 구역에 글자 번호 견본(킷 number.sample_pattern) 없음")
+    if 표지 is None:  # 세트 문항이 없는 양식(작년 시험지를 양식으로 받은 경우 흔하다) — 킷 set_marker 값으로 글자 모양을 짓는다
+        표지 = _set_marker_char_pr(doc, kit, 번호)
+    cp = doc.styles.char_property(표지)
+    if cp is None or cp.attributes.get("height") != str(sm["char_height"]) or ("bold" in cp.child_attributes) != sm["bold"]:
+        raise ValueError(f"양식이 바뀌었다: 세트 표지 charPr {표지}가 킷 set_marker(높이 {sm['char_height']}, 굵게 {sm['bold']})와 다르다")
     extra = {}
     for kind, spec in kit.boxes.items():
         if kind in ("보기", "자료") or not isinstance(spec, dict):
@@ -1655,10 +1666,24 @@ def _mark_first(p, mark: str, segs) -> None:
     if ok is None:
         raise ValueError(f"형광펜 {mark}를 칠할 자리가 없다: {_글(segs)!r}")
     if ok:
-        p.add_highlight(color=형광, match=mark)
+        _paint_answer(p, mark)
         return
     at = _mark_offset(p, mark, "\t\n")  # 조각 첫머리(조각 시작·탭 뒤·줄바꿈 뒤) 가운데 처음 — 옛 길이 칠하던 곳
-    p.add_highlight(color=형광, start=at, end=at + len(mark))
+    _paint_answer(p, mark, at)
+
+
+def _paint_answer(p, mark: str, at: int | None = None) -> None:
+    """정답 원문자 칠하기 — 글자 음영(charPr shadeColor, format_range)을 먼저, 그 위에 형광펜(add_highlight).
+
+    형광펜은 한/글 인쇄 설정 '형광펜'(HPrint.PrintMarkPen, 기본 꺼짐)을 따라 PDF·종이에서 빠지지만 글자 음영은 늘 찍힌다
+    (Windows 한/글 2024 실측 2026-12-09). 형광펜은 남긴다 — 학교 원안지 관례이고 원고 되돌리기(reverse)가 읽는다.
+    at이 없으면 문단에서 처음 나오는 곳(add_highlight(match=)이 칠하는 곳)."""
+    start = p.text.index(mark) if at is None else at
+    p.format_range(start, start + len(mark), highlight=형광)  # 런을 나눠 원문자만 제 런으로 — 형광펜은 그 런 안에 든다
+    if at is None:
+        p.add_highlight(color=형광, match=mark)
+    else:
+        p.add_highlight(color=형광, start=at, end=at + len(mark))
 
 
 def _mark_offset(p, mark: str, seps: str) -> int | None:
@@ -1838,7 +1863,8 @@ def _mark_spot(paragraphs, mark: str):
 
 
 def add_answer_marks(doc: HwpxDocument, kit: Kit, answers: dict[str, str], *, draft: bool = False) -> None:
-    """굳힌 문항지에 정답 형광펜만 더한다(답 표시본) — 조판의 answer_key와 같은 자리·모양, 글자·서식·나눔은 그대로.
+    """굳힌 문항지에 정답 칠(글자 음영 + 형광펜, _paint_answer)만 더한다(답 표시본) — 조판의 answer_key와 같은 자리·모양,
+    글자·나눔은 그대로(칠한 문단은 런이 나뉘고 줄 캐시가 비어 한/글이 다시 잰다).
 
     자리 = 그 문항 답지 줄 문단(답항표면 그 표의 칸)에서 조각 첫머리가 정답 원문자인 곳(줄 첫머리 또는 탭 뒤).
     draft(초안)면 정답 표시 없는 문항은 칠하지 않고 넘어간다(한/글 초안을 되돌린 원고 — 10-01). 최종판은 멈춘다.
@@ -1861,10 +1887,9 @@ def add_answer_marks(doc: HwpxDocument, kit: Kit, answers: dict[str, str], *, dr
         if spot is None:
             raise ValueError(f"{k}번 정답 {mark}를 칠할 자리가 답지 줄에 없다")
         if first:
-            spot.add_highlight(color=형광, match=mark)
+            _paint_answer(spot, mark)
         else:  # 원문자가 칠할 자리보다 앞에도 있다 — 그 자리를 글자 자리로 칠한다(본체 #782)
-            at = _mark_offset(spot, mark, "\t")
-            spot.add_highlight(color=형광, start=at, end=at + len(mark))
+            _paint_answer(spot, mark, _mark_offset(spot, mark, "\t"))
 
 
 def _set_box_row(tbl, content, cc: int, cr: int, rails, h: int) -> None:
