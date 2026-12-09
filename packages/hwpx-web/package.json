@@ -1,21 +1,61 @@
 {
   "name": "hwpx-web",
   "version": "0.1.0",
-  "description": "Make and fill Korean HWPX documents right in the browser (Pyodide + python-hwpx + hwpx-school). No server. Works inside Gemini Canvas.",
+  "description": "Make, read and edit Korean HWPX documents in the browser (Pyodide + python-hwpx). No server. SDK with an all-or-nothing ops API, plus Gemini Canvas helpers.",
   "type": "module",
   "license": "Apache-2.0",
   "exports": {
     ".": "./src/index.js",
+    "./sdk": {
+      "types": "./types/sdk.d.ts",
+      "default": "./src/sdk/index.js"
+    },
+    "./sdk/worker": "./src/sdk/worker.js",
     "./ui": "./src/ui.js",
     "./canvas": "./src/canvas.js",
+    "./schema/ops-v1.schema.json": "./schema/ops-v1.schema.json",
     "./package.json": "./package.json"
   },
-  "files": ["src", "python", "school", "NOTICE", "README.md"],
-  "keywords": ["hwpx", "hwp", "hancom", "pyodide", "gemini", "canvas", "school", "korean"],
-  "repository": { "type": "git", "url": "git+https://github.com/airmang/hwpx-web.git", "directory": "packages/hwpx-web" },
+  "files": [
+    "src",
+    "python/*.py",
+    "school",
+    "schema",
+    "types",
+    "bin",
+    "NOTICE",
+    "README.md",
+    "docs"
+  ],
+  "keywords": [
+    "hwpx",
+    "hwp",
+    "hancom",
+    "pyodide",
+    "gemini",
+    "canvas",
+    "school",
+    "korean"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/airmang/hwpx-web.git",
+    "directory": "packages/hwpx-web"
+  },
   "scripts": {
     "vendor": "python3 scripts/vendor_school.py",
     "bridge": "python3 scripts/gen_bridge.py",
-    "canvas": "node scripts/build_canvas.mjs"
+    "canvas": "node scripts/build_canvas.mjs",
+    "gen": "python3 scripts/gen_sdk.py",
+    "test": "node --test test/static.test.mjs test/sdk.node.test.mjs",
+    "test:py": "python3 -m pytest -q python/tests",
+    "test:assets": "node bin/hwpx-web-assets.mjs ../../vendor/sdk-assets --features markdown --pyodide-from ../../vendor/pyodide-314.0.8",
+    "test:browser": "node test/browser.mjs"
+  },
+  "bin": {
+    "hwpx-web-assets": "bin/hwpx-web-assets.mjs"
+  },
+  "engines": {
+    "node": ">=20"
   }
 }
