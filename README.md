@@ -41,6 +41,13 @@ python-hwpx 7.2.1, 헤드리스 Chrome 158, Web Worker 안에서 실행했습니
 [`apps/playground/`](apps/playground/README.md): 브라우저에서 python-hwpx 코드를 실행하고 결과를 쪽 모양으로 미리 보는 정적 사이트.
 `npm run playground:build && npm run playground:serve`.
 
+## SDK (npm `hwpx-web`)
+
+[`packages/hwpx-web/`](packages/hwpx-web/README.md): 웹 개발자용 SDK. `HwpxEngine.create()` → `open()`/`create()` →
+`query()` / `apply(ops)` / `save()`, Web Worker에서 돌고 문서 변경은 전부 아니면 전무인 연산 묶음
+[`hwpx-web.ops/v1`](packages/hwpx-web/docs/ops-v1.md)으로만 합니다(코드 실행 경로 없음).
+[API](packages/hwpx-web/docs/api.md) · [자체 호스팅](packages/hwpx-web/docs/self-hosting.md) · [예제](packages/hwpx-web/examples/).
+
 ## 구조
 
 ```
@@ -76,5 +83,5 @@ Pyodide·python-hwpx 판을 올릴 때는 `versions.json`만 고치고 `npm run 
 
 1. Windows 한컴에서 브라우저 출력 재열기 확인 (출력 바이트가 CPython과 같으므로 기존 검증과 묶어서)
 2. Firefox·Safari(WebKit) 실행, 문서 N개마다 워커 재시작으로 메모리 상한 관리
-3. 공식 Playground: 예제 실행, 파일 열기·저장, 구조 검사
-4. `@python-hwpx/browser`(가칭) SDK: 작업 단위 API, Uint8Array 전송, 버전 매트릭스
+3. ~~공식 Playground~~ (apps/playground)
+4. ~~SDK~~ (packages/hwpx-web/sdk): 남은 것은 취소, 워커 재활용·풀, npm 배포
