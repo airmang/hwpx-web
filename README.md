@@ -8,7 +8,7 @@
 | 하려는 일 | 바로가기 |
 |---|---|
 | **선생님 · Gemini Canvas로 학교 문서 만들기** | [학교 문서 도우미 사용 안내](https://airmang.github.io/hwpx-web/landing/) · [시작 프롬프트](apps/canvas/build/start.prompt.txt) |
-| **브라우저에서 `python-hwpx` 코드 바로 실행·미리보기** | [python-hwpx 놀이터 (Playground)](https://airmang.github.io/hwpx-web/apps/playground/) |
+| **브라우저에서 `python-hwpx` 코드 바로 실행·미리보기** | [python-hwpx 놀이터 (Playground)](https://hwpx-playground.pages.dev/) |
 | **웹 앱에 HWPX 엔진 붙이기 (`hwpx-web` SDK)** | [SDK 안내](packages/hwpx-web/README.md) · [API](packages/hwpx-web/docs/api.md) · [예제](packages/hwpx-web/examples/) |
 
 ## 호환성 시험 결과 (2026-12-09)
