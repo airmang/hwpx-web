@@ -8,9 +8,18 @@
     "setup": "bash scripts/setup.sh",
     "compat": "bash scripts/compat.sh",
     "compat:quick": "bash scripts/compat.sh 60",
-    "serve": "python3 scripts/serve.py"
+    "serve": "python3 scripts/serve.py",
+    "playground:build": "node scripts/build-playground.mjs",
+    "playground:serve": "python3 scripts/serve.py 8770 dist/playground",
+    "playground:test": "node scripts/test-playground.mjs"
   },
   "devDependencies": {
+    "@codemirror/lang-python": "^6.2.1",
+    "@codemirror/language": "^6.13.1",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.44.2",
+    "codemirror": "^6.0.2",
+    "esbuild": "^0.28.2",
     "playwright": "^1.65.2"
   }
 }

@@ -1,0 +1,19 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0
+  One preview page. The Playground loads this in <iframe sandbox="allow-scripts"> and posts it the page's
+  HTML (python-hwpx-automation's layout renderer); it replaces itself with that HTML. The policy below
+  stays with the document: the renderer's own inline script may run, nothing may be fetched but fonts. -->
+<meta charset="utf-8" />
+<meta http-equiv="Content-Security-Policy"
+  content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data: blob:; base-uri 'none'; form-action 'none'" />
+<title>preview</title>
+<script>
+  window.addEventListener("message", function once(e) {
+    if (e.source !== window.parent || !e.data || typeof e.data.html !== "string") return;
+    window.removeEventListener("message", once);
+    document.open();
+    document.write(e.data.html);
+    document.close();
+  });
+  window.parent.postMessage({ type: "preview-ready" }, "*");
+</script>

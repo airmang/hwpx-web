@@ -1,0 +1,105 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>python-hwpx 놀이터 · Playground</title>
+  <meta name="description" content="브라우저에서 python-hwpx 코드를 실행하고 HWPX 문서를 미리 보는 공식 놀이터. 서버 없이 Pyodide로 동작합니다." />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='3' y='3' width='26' height='26' fill='%23fff' stroke='%23c8102e' stroke-width='3'/%3E%3Ctext x='16' y='22' font-size='15' text-anchor='middle' fill='%23c8102e' font-family='serif' font-weight='700'%3E%ED%95%9C%3C/text%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&family=Gowun+Dodum&display=swap" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="sheet">
+    <header class="masthead">
+      <div class="title">
+        <h1>python-hwpx 놀이터</h1>
+        <span class="seal" aria-hidden="true">놀이터</span>
+      </div>
+      <dl class="meta">
+        <div><dt>엔진</dt><dd id="v-hwpx">python-hwpx —</dd></div>
+        <div><dt>미리보기</dt><dd id="v-auto">python-hwpx-automation —</dd></div>
+        <div><dt>런타임</dt><dd id="v-py">Pyodide —</dd></div>
+        <div><dt>상태</dt><dd id="status" aria-live="polite">준비 중</dd></div>
+      </dl>
+    </header>
+
+    <nav class="toolbar" aria-label="도구">
+      <label class="field">
+        <span>예제</span>
+        <select id="examples" aria-label="예제 고르기"></select>
+      </label>
+      <button id="open" type="button">파일 열기</button>
+      <input id="file" type="file" accept=".hwpx,.hwp" hidden />
+      <button id="run" type="button" class="primary" disabled>실행 <kbd>Ctrl</kbd>+<kbd>Enter</kbd></button>
+      <button id="restart" type="button">다시 시작</button>
+      <button id="download" type="button" disabled>내려받기</button>
+      <button id="share" type="button">링크 복사</button>
+    </nav>
+
+    <main class="grid">
+      <section class="cell code" aria-label="코드">
+        <div class="head">
+          <h2>코드</h2>
+          <span id="example-source" class="note"></span>
+          <span id="input-name" class="note input"></span>
+        </div>
+        <div id="editor"></div>
+      </section>
+
+      <section class="cell console" aria-label="콘솔">
+        <div class="head">
+          <h2>출력</h2>
+          <button id="clear" type="button" class="small">지우기</button>
+        </div>
+        <pre id="console" tabindex="0"></pre>
+      </section>
+
+      <section class="cell view" aria-label="결과">
+        <div class="tabs" role="tablist">
+          <button role="tab" id="tab-preview" aria-controls="panel-preview" aria-selected="true">미리보기</button>
+          <button role="tab" id="tab-report" aria-controls="panel-report" aria-selected="false">구조·검증</button>
+          <button role="tab" id="tab-files" aria-controls="panel-files" aria-selected="false">파일</button>
+          <span id="doc-name" class="note"></span>
+        </div>
+        <div id="panel-preview" role="tabpanel" aria-labelledby="tab-preview" class="panel">
+          <div id="preview-bar" class="bar" hidden>
+            <span id="preview-badge"></span>
+            <label class="field small">
+              <span>배율</span>
+              <select id="zoom"><option value="fit">폭 맞춤</option><option value="1">100%</option><option value="0.75">75%</option><option value="0.5">50%</option></select>
+            </label>
+          </div>
+          <div id="pages" class="pages">
+            <div class="empty">
+              <p>코드를 실행해 <code>.hwpx</code>를 저장하거나 [파일 열기]로 문서를 열면 여기에 쪽 모양 그대로 나타납니다.</p>
+              <p class="sub">미리보기는 python-hwpx-automation의 배치 렌더러가 엔진이 계산한 줄·쪽 위치로 그립니다. 글꼴은 문서에 적힌 글꼴을 씁니다.</p>
+            </div>
+          </div>
+        </div>
+        <div id="panel-report" role="tabpanel" aria-labelledby="tab-report" class="panel" hidden>
+          <div id="report" class="report"><p class="empty">문서를 열거나 만들면 구조와 검증 결과가 나옵니다.</p></div>
+        </div>
+        <div id="panel-files" role="tabpanel" aria-labelledby="tab-files" class="panel" hidden>
+          <table id="files" class="ruled">
+            <thead><tr><th>이름</th><th class="num">크기</th><th></th></tr></thead>
+            <tbody><tr><td colspan="3" class="empty">작업 폴더(/work)가 비어 있습니다.</td></tr></tbody>
+          </table>
+          <p class="note block">코드의 작업 폴더는 <code>/work</code>입니다. 연 파일은 <code>INPUT</code> 변수에 경로가 들어 있고, 저장한 <code>.hwpx</code>는 실행이 끝나면 미리보기에 나타납니다. [다시 시작]을 누르면 연 파일만 남고 나머지는 지워집니다.</p>
+        </div>
+      </section>
+    </main>
+
+    <footer class="foot">
+      <span>코드는 이 브라우저 안에서만 실행됩니다(서버 없음). 실행 환경은 분리된 샌드박스입니다.</span>
+      <a href="https://github.com/airmang/python-hwpx" target="_blank" rel="noopener">python-hwpx</a>
+      <a href="https://github.com/airmang/hwpx-web" target="_blank" rel="noopener">소스</a>
+      <span>Apache-2.0</span>
+    </footer>
+  </div>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

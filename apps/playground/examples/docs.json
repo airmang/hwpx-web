@@ -1,0 +1,545 @@
+{
+ "python_hwpx": "v7.2.1",
+ "commit": "8543d7463c45a7946a49599297b35c617427d838",
+ "examples": [
+  {
+   "id": "README-1",
+   "source": "README.md",
+   "title": "새 문서 만들기",
+   "url": "https://github.com/airmang/python-hwpx/blob/v7.2.1/README.md#새-문서-만들기",
+   "code": "from hwpx import HwpxDocument\n\ndoc = HwpxDocument.new()\ndoc.add_heading(\"2026 운영계획\", level=1)\ndoc.add_paragraph(\"추진 배경\", style=\"개요 2\")  # 한/글이 \"가.\" 번호를 붙인다\ndoc.save(\"계획.hwpx\")\n"
+  },
+  {
+   "id": "README-2",
+   "source": "README.md",
+   "title": "새 문서 만들기 (2)",
+   "url": "https://github.com/airmang/python-hwpx/blob/v7.2.1/README.md#새-문서-만들기",
+   "code": "from hwpx import HwpxDocument\n\ndoc = HwpxDocument.new()\ntitle = doc.add_paragraph(\"2026 운영계획\")\ntitle.alignment = \"CENTER\"\ntitle.runs[-1].size = 16\ntable = doc.add_table(2, 2)\ntable.cell(0, 0).text = \"기간\"\ntable.cell(0, 1).text = \"3월 ~ 7월\"\nfor place in doc.text.iter_paragraphs(where={\"cell\"}):\n    print(place.row, place.col, place.paragraph.text)\ndoc.save(\"계획.hwpx\")\n"
+  },
+  {
+   "id": "quickstart-3",
+   "source": "docs/quickstart.md",
+   "title": "1. 새 문서 만들고 저장하기",
+   "url": "https://github.com/airmang/python-hwpx/blob/v7.2.1/docs/quickstart.md#1-새-문서-만들고-저장하기",
+   "code": "from pathlib import Path\n\nfrom hwpx import HwpxDocument\n\nPath(\"output\").mkdir(parents=True, exist_ok=True)\n\ndocument = HwpxDocument.new()\ndocument.add_paragraph(\"python-hwpx로 만든 첫 문서\")\ndocument.save(\"output/hello.hwpx\")\n\nprint(\"저장 완료: output/hello.hwpx\")\n"
+  },
+  {
+   "id": "quickstart-4",
+   "source": "docs/quickstart.md",
+   "title": "7. 파일이 없으면 기본 템플릿 바이트로 열기",
+   "url": "https://github.com/airmang/python-hwpx/blob/v7.2.1/docs/quickstart.md#7-파일이-없으면-기본-템플릿-바이트로-열기",
+   "code": "from io import BytesIO\n\nfrom hwpx import HwpxDocument\nfrom hwpx.templates import blank_document_bytes\n\nsource = BytesIO(blank_document_bytes())\ndocument = HwpxDocument.open(source)\nprint(\"총 섹션 수:\", len(document.sections))\n"
+  },
+  {
+   "id": "examples-5",
+   "source": "docs/examples.md",
+   "title": "0. 빈 문서를 생성해 실습 환경 만들기",
+   "url": "https://github.com/airmang/python-hwpx/blob/v7.2.1/docs/examples.md#0-빈-문서를-생성해-실습-환경-만들기",
+   "code": "from io import BytesIO\n\nfrom hwpx import HwpxDocument\nfrom hwpx.templates import blank_document_bytes\n\ndocument = HwpxDocument.open(BytesIO(blank_document_bytes()))\ndocument.add_paragraph(\"첫 문단입니다.\")\ndocument.save(\"playground.hwpx\")\n"
+  },
+  {
+   "id": "examples-6",
+   "source": "docs/examples.md",
+   "title": "6. 언어마다 다른 글꼴을 쓰는 글자 모양 만들기",
+   "url": "https://github.com/airmang/python-hwpx/blob/v7.2.1/docs/examples.md#6-언어마다-다른-글꼴을-쓰는-글자-모양-만들기",
+   "code": "from hwpx import HwpxDocument\n\ndocument = HwpxDocument.new()\n\n# 한글은 함초롬바탕, 영문은 Arial. 나머지 언어는 기준 글자 모양의 글꼴 그대로다.\nmixed = document.styles.ensure_run(\n    size=11,\n    font_by_lang={\"HANGUL\": \"함초롬바탕\", \"LATIN\": \"Arial\"},\n)\ndocument.add_paragraph(\"\").add_run(\"2026년 사업 Report\", char_pr_id_ref=mixed)\n\n# 같은 요청은 같은 글자 모양을 다시 쓴다.\nagain = document.styles.ensure_run(size=11, font_by_lang={\"HANGUL\": \"함초롬바탕\", \"LATIN\": \"Arial\"})\nassert again == mixed\nprint(document.styles.font_face(mixed, \"HANGUL\"), document.styles.font_face(mixed, \"LATIN\"))\n\ndocument.save(\"mixed-fonts.hwpx\")\n"
+  },
+  {
+   "id": "golden-api-7",
+   "source": "docs/golden-api.md",
+   "title": "Golden API — core-only common tasks",
+   "url": "https://github.com/airmang/python-hwpx/blob/v7.2.1/docs/golden-api.md#golden-api-core-only-common-tasks",
+   "code": "from hwpx import HwpxDocument\n\nwith HwpxDocument.new() as document:\n    document.add_paragraph(\"Hello HWPX\")\n    table = document.add_table(2, 2)\n    table.cell(0, 0).text = \"Name\"\n    table.cell(0, 1).text = \"Value\"\n    document.save(\"example.hwpx\")\n"
+  },
+  {
+   "id": "usage-8",
+   "source": "docs/usage.md",
+   "title": "예제 1: 문단 수 세기",
+   "url": "https://github.com/airmang/python-hwpx/blob/v7.2.1/docs/usage.md#예제-1-문단-수-세기",
+   "code": "from hwpx import HwpxDocument\n\ndocument = HwpxDocument.new()\nprint(\"paragraphs:\", len(document.paragraphs))\n"
+  },
+  {
+   "id": "usage-9",
+   "source": "docs/usage.md",
+   "title": "예제 2: 빈 템플릿으로 새 문서 생성",
+   "url": "https://github.com/airmang/python-hwpx/blob/v7.2.1/docs/usage.md#예제-2-빈-템플릿으로-새-문서-생성",
+   "code": "from hwpx import HwpxDocument\n\ndocument = HwpxDocument.new()\ndocument.add_paragraph(\"첫 문단입니다.\")\ndocument.save(\"new-document.hwpx\")\n"
+  },
+  {
+   "id": "usage-10",
+   "source": "docs/usage.md",
+   "title": "예제 3: 특정 단어 일괄 교체",
+   "url": "https://github.com/airmang/python-hwpx/blob/v7.2.1/docs/usage.md#예제-3-특정-단어-일괄-교체",
+   "code": "from hwpx import HwpxDocument\n\ndocument = HwpxDocument.new()\ndocument.text.replace(\"TODO\", \"DONE\", text_color=\"#FF0000\")\ndocument.save(\"my-document-updated.hwpx\")\n"
+  },
+  {
+   "id": "usage-11",
+   "source": "docs/usage.md",
+   "title": "예제 4: 문서 전체 메모 확인",
+   "url": "https://github.com/airmang/python-hwpx/blob/v7.2.1/docs/usage.md#예제-4-문서-전체-메모-확인",
+   "code": "from hwpx import HwpxDocument\n\ndocument = HwpxDocument.new()\nfor memo in document.notes.memos:\n    print(memo.id, memo.text)\n"
+  },
+  {
+   "id": "usage-12",
+   "source": "docs/usage.md",
+   "title": "예제 5: 매니페스트에서 섹션 경로 추출",
+   "url": "https://github.com/airmang/python-hwpx/blob/v7.2.1/docs/usage.md#예제-5-매니페스트에서-섹션-경로-추출",
+   "code": "from hwpx import HwpxDocument\n\ndocument = HwpxDocument.new()\nprint(document.package.section_paths())\n"
+  },
+  {
+   "id": "usage-13",
+   "source": "docs/usage.md",
+   "title": "예제 6: 메모리 버퍼로 저장하기",
+   "url": "https://github.com/airmang/python-hwpx/blob/v7.2.1/docs/usage.md#예제-6-메모리-버퍼로-저장하기",
+   "code": "from io import BytesIO\n\nfrom hwpx import HwpxDocument\n\ndocument = HwpxDocument.new()\nbuffer = BytesIO()\ndocument.save(buffer)\nraw_bytes = buffer.getvalue()\nprint(\"bytes:\", len(raw_bytes))\n"
+  },
+  {
+   "id": "usage-14",
+   "source": "docs/usage.md",
+   "title": "예제 7: 다른 파일명으로 저장하기",
+   "url": "https://github.com/airmang/python-hwpx/blob/v7.2.1/docs/usage.md#예제-7-다른-파일명으로-저장하기",
+   "code": "from pathlib import Path\n\nfrom hwpx import HwpxDocument\n\nPath(\"output\").mkdir(parents=True, exist_ok=True)\n\ndocument = HwpxDocument.new()\ndocument.save(\"output/copy.hwpx\")\n"
+  },
+  {
+   "id": "usage-15",
+   "source": "docs/usage.md",
+   "title": "예제 7: 다른 파일명으로 저장하기 (2)",
+   "url": "https://github.com/airmang/python-hwpx/blob/v7.2.1/docs/usage.md#예제-7-다른-파일명으로-저장하기",
+   "code": "from pathlib import Path\n\nfrom hwpx import HwpxDocument, QualityPolicy, SavePipeline\n\nPath(\"output\").mkdir(parents=True, exist_ok=True)\n\n\ndef no_renderer(**options):\n    print(\"renderer asked:\", options)\n    return None\n\n\npolicy = QualityPolicy(render_check=\"auto\", require_visual_complete=False)\ndocument = HwpxDocument.new()\ndocument.add_paragraph(\"렌더러를 준 저장\")\nreport = document.save(\"output/checked.hwpx\", quality=policy, pipeline=SavePipeline(oracle_factory=no_renderer))\nprint(report.quality.visual_complete_status, report.quality.render_checked)  # unverified False\n"
+  },
+  {
+   "id": "usage-16",
+   "source": "docs/usage.md",
+   "title": "예제 9: 페이지 크기 확인",
+   "url": "https://github.com/airmang/python-hwpx/blob/v7.2.1/docs/usage.md#예제-9-페이지-크기-확인",
+   "code": "from hwpx import HwpxDocument\n\ndocument = HwpxDocument.new()\nsection = document.sections[0]\nsize = section.properties.page_size\nprint(size.width, size.height, size.orientation)\n"
+  },
+  {
+   "id": "usage-17",
+   "source": "docs/usage.md",
+   "title": "예제 10: 가로 방향 페이지로 전환",
+   "url": "https://github.com/airmang/python-hwpx/blob/v7.2.1/docs/usage.md#예제-10-가로-방향-페이지로-전환",
+   "code": "from hwpx import HwpxDocument\n\ndocument = HwpxDocument.new()\ndocument.page.setup(paper_size=\"A4\", orientation=\"LANDSCAPE\")\n"
+  },
+  {
+   "id": "usage-18",
+   "source": "docs/usage.md",
+   "title": "예제 11: 여백 조정하기",
+   "url": "https://github.com/airmang/python-hwpx/blob/v7.2.1/docs/usage.md#예제-11-여백-조정하기",
+   "code": "from hwpx import HwpxDocument\n\ndocument = HwpxDocument.new()\nsection = document.sections[0]\nsection.properties.set_page_margins(left=1800, right=1800, top=2000, bottom=2000)\n"
+  },
+  {
+   "id": "usage-19",
+   "source": "docs/usage.md",
+   "title": "예제 12: 번호 매기기 시작값 읽기",
+   "url": "https://github.com/airmang/python-hwpx/blob/v7.2.1/docs/usage.md#예제-12-번호-매기기-시작값-읽기",
+   "code": "from hwpx import HwpxDocument\n\ndocument = HwpxDocument.new()\nsection = document.sections[0]\nstart = section.properties.start_numbers\nprint(start.page_starts_on, start.page)\n"
+  },
+  {
+   "id": "usage-20",
+   "source": "docs/usage.md",
+   "title": "예제 13: 번호 매기기 시작값 변경",
+   "url": "https://github.com/airmang/python-hwpx/blob/v7.2.1/docs/usage.md#예제-13-번호-매기기-시작값-변경",
+   "code": "from hwpx import HwpxDocument\n\ndocument = HwpxDocument.new()\nsection = document.sections[0]\nsection.properties.set_start_numbers(page=3, table=1)\n"
+  },
+  {
+   "id": "usage-21",
+   "source": "docs/usage.md",
+   "title": "예제 14: 머리말 텍스트 설정",
+   "url": "https://github.com/airmang/python-hwpx/blob/v7.2.1/docs/usage.md#예제-14-머리말-텍스트-설정",
+   "code": "from hwpx import HwpxDocument\n\ndocument = HwpxDocument.new()\nsection = document.sections[0]\nheader = section.properties.set_header_text(\"Confidential\", page_type=\"BOTH\")\nprint(header.page_type)\n"
+  },
+  {
+   "id": "usage-22",
+   "source": "docs/usage.md",
+   "title": "예제 15: 머리말 제거",
+   "url": "https://github.com/airmang/python-hwpx/blob/v7.2.1/docs/usage.md#예제-15-머리말-제거",
+   "code": "from hwpx import HwpxDocument\n\ndocument = HwpxDocument.new()\nsection = document.sections[0]\nsection.properties.remove_header()\n"
+  },
+  {
+   "id": "usage-23",
+   "source": "docs/usage.md",
+   "title": "예제 16: 홀수 페이지 꼬리말 넣기",
+   "url": "https://github.com/airmang/python-hwpx/blob/v7.2.1/docs/usage.md#예제-16-홀수-페이지-꼬리말-넣기",
+   "code": "from hwpx import HwpxDocument\n\ndocument = HwpxDocument.new()\nsection = document.sections[0]\nsection.properties.set_footer_text(\"© Company\", page_type=\"ODD\")\n"
+  },
+  {
+   "id": "usage-24",
+   "source": "docs/usage.md",
+   "title": "예제 17: 헤더 파트 이름 나열",
+   "url": "https://github.com/airmang/python-hwpx/blob/v7.2.1/docs/usage.md#예제-17-헤더-파트-이름-나열",
+   "code": "from hwpx import HwpxDocument\n\ndocument = HwpxDocument.new()\nprint([header.part_name for header in document.parts.headers])\n"
+  },
+  {
+   "id": "usage-25",
+   "source": "docs/usage.md",
+   "title": "예제 18: 메모 모양 ID 확인",
+   "url": "https://github.com/airmang/python-hwpx/blob/v7.2.1/docs/usage.md#예제-18-메모-모양-id-확인",
+   "code": "from hwpx import HwpxDocument\n\ndocument = HwpxDocument.new()\nprint(sorted(document.styles.memo_shapes.keys()))\n"
+  },
+  {
+   "id": "usage-26",
+   "source": "docs/usage.md",
+   "title": "예제 19: 특정 메모 모양 살펴보기",
+   "url": "https://github.com/airmang/python-hwpx/blob/v7.2.1/docs/usage.md#예제-19-특정-메모-모양-살펴보기",
+   "code": "from hwpx import HwpxDocument\n\ndocument = HwpxDocument.new()\nshape = document.styles.memo_shape(\"0\")\nif shape:\n    print(shape.memo_type, shape.line_color)\n"
+  },
+  {
+   "id": "usage-27",
+   "source": "docs/usage.md",
+   "title": "예제 20: 특정 섹션에 메모 추가",
+   "url": "https://github.com/airmang/python-hwpx/blob/v7.2.1/docs/usage.md#예제-20-특정-섹션에-메모-추가",
+   "code": "from hwpx import HwpxDocument\n\ndocument = HwpxDocument.new()\nmemo = document.notes.add_memo(\"검토 메모\", section=0)\ndocument.notes.attach(document.add_paragraph(\"검토할 문단\"), memo)\nprint(memo.text)\n"
+  },
+  {
+   "id": "usage-28",
+   "source": "docs/usage.md",
+   "title": "예제 21: 메모를 필드와 함께 앵커링",
+   "url": "https://github.com/airmang/python-hwpx/blob/v7.2.1/docs/usage.md#예제-21-메모를-필드와-함께-앵커링",
+   "code": "from datetime import datetime\n\nfrom hwpx import HwpxDocument\n\ndocument = HwpxDocument.new()\nparagraph = document.add_paragraph(\"앵커 단락\", section=0)\nmemo = document.notes.add_memo(\n    \"승인 필요\",\n    paragraph=paragraph,\n    author=\"PM\",\n    created=datetime.now(),\n)\nprint(memo.field_id)\n"
+  },
+  {
+   "id": "usage-29",
+   "source": "docs/usage.md",
+   "title": "예제 22: 조건에 맞는 메모 삭제",
+   "url": "https://github.com/airmang/python-hwpx/blob/v7.2.1/docs/usage.md#예제-22-조건에-맞는-메모-삭제",
+   "code": "from hwpx import HwpxDocument\n\ndocument = HwpxDocument.new()\nfor memo in list(document.notes.memos):\n    if memo.text.startswith(\"임시\"):\n        document.notes.remove_memo(memo)\n"
+  },
+  {
+   "id": "usage-30",
+   "source": "docs/usage.md",
+   "title": "예제 23: 새 문자 서식 확보",
+   "url": "https://github.com/airmang/python-hwpx/blob/v7.2.1/docs/usage.md#예제-23-새-문자-서식-확보",
+   "code": "from hwpx import HwpxDocument\n\ndocument = HwpxDocument.new()\nstyle_id = document.styles.ensure_run(bold=True, underline=True)\nprint(\"style id:\", style_id)\n"
+  },
+  {
+   "id": "usage-31",
+   "source": "docs/usage.md",
+   "title": "예제 24: 굵고 밑줄 친 런 추가",
+   "url": "https://github.com/airmang/python-hwpx/blob/v7.2.1/docs/usage.md#예제-24-굵고-밑줄-친-런-추가",
+   "code": "from hwpx import HwpxDocument\n\ndocument = HwpxDocument.new()\nsection = document.sections[0]\nparagraph = document.add_paragraph(\"기본 문단\", section=section)\nparagraph.add_run(\"강조 텍스트\", bold=True, underline=True)\n"
+  },
+  {
+   "id": "usage-32",
+   "source": "docs/usage.md",
+   "title": "예제 25: 기존 런을 기울임 처리",
+   "url": "https://github.com/airmang/python-hwpx/blob/v7.2.1/docs/usage.md#예제-25-기존-런을-기울임-처리",
+   "code": "from hwpx import HwpxDocument\n\ndocument = HwpxDocument.new()\nparagraph = document.add_paragraph(\"기울일 문장\")\nfor run in paragraph.runs:\n    if run.text:  # 글이 든 런만. 문서 첫 문단의 첫 런은 구역 설정을 담은 빈 런이다\n        run.italic = True\n"
+  },
+  {
+   "id": "usage-33",
+   "source": "docs/usage.md",
+   "title": "예제 26: 특정 서식 ID로 런 찾기",
+   "url": "https://github.com/airmang/python-hwpx/blob/v7.2.1/docs/usage.md#예제-26-특정-서식-id로-런-찾기",
+   "code": "from hwpx import HwpxDocument\n\ndocument = HwpxDocument.new()\nstyle_id = document.styles.ensure_run(bold=True)\nmatches = document.text.find_runs(char_pr_id_ref=style_id)\nprint(\"bold runs:\", len(matches))\n"
+  },
+  {
+   "id": "usage-34",
+   "source": "docs/usage.md",
+   "title": "예제 27: TODO 한 건만 치환하기",
+   "url": "https://github.com/airmang/python-hwpx/blob/v7.2.1/docs/usage.md#예제-27-todo-한-건만-치환하기",
+   "code": "from hwpx import HwpxDocument\n\ndocument = HwpxDocument.new()\nchanged = document.text.replace(\"TODO\", \"DONE\", limit=1)\nprint(\"replaced:\", changed)\n"
+  },
+  {
+   "id": "usage-35",
+   "source": "docs/usage.md",
+   "title": "예제 28: 모든 런 텍스트 이어 붙이기",
+   "url": "https://github.com/airmang/python-hwpx/blob/v7.2.1/docs/usage.md#예제-28-모든-런-텍스트-이어-붙이기",
+   "code": "from hwpx import HwpxDocument\n\ndocument = HwpxDocument.new()\nall_text = \"\".join(run.text for run in document.text.iter_runs())\nprint(all_text[:80])\n"
+  },
+  {
+   "id": "usage-36",
+   "source": "docs/usage.md",
+   "title": "예제 29: 첫 문단 텍스트 교체",
+   "url": "https://github.com/airmang/python-hwpx/blob/v7.2.1/docs/usage.md#예제-29-첫-문단-텍스트-교체",
+   "code": "from hwpx import HwpxDocument\n\ndocument = HwpxDocument.new()\ndocument.add_paragraph(\"옛 첫 문단\")\ndocument.paragraphs[0].text = \"새로운 첫 문단\"  # 구역 설정은 그대로 남는다\n"
+  },
+  {
+   "id": "usage-37",
+   "source": "docs/usage.md",
+   "title": "예제 30: 문단의 런과 글 읽기",
+   "url": "https://github.com/airmang/python-hwpx/blob/v7.2.1/docs/usage.md#예제-30-문단의-런과-글-읽기",
+   "code": "from hwpx import HwpxDocument\n\ndocument = HwpxDocument.new()\ndocument.add_paragraph(\"첫 문단\")\nfirst = document.paragraphs[0]\nprint(first.text)                                  # \"첫 문단\"\nprint([run.text for run in first.runs if run.text])  # 글이 든 런만\n"
+  },
+  {
+   "id": "usage-38",
+   "source": "docs/usage.md",
+   "title": "예제 31: 글로 골라 런 삭제",
+   "url": "https://github.com/airmang/python-hwpx/blob/v7.2.1/docs/usage.md#예제-31-글로-골라-런-삭제",
+   "code": "from hwpx import HwpxDocument\n\ndocument = HwpxDocument.new()\nparagraph = document.add_paragraph(\"지울 글\")\nparagraph.add_run(\" 남길 글\")\nfor run in list(paragraph.runs):\n    if run.text == \"지울 글\":\n        run.remove()\nprint(paragraph.text)  # \" 남길 글\"\n"
+  },
+  {
+   "id": "usage-39",
+   "source": "docs/usage.md",
+   "title": "예제 32: 고정 폭 표 만들기",
+   "url": "https://github.com/airmang/python-hwpx/blob/v7.2.1/docs/usage.md#예제-32-고정-폭-표-만들기",
+   "code": "from hwpx import HwpxDocument\n\ndocument = HwpxDocument.new()\nsection = document.sections[0]\ntable = document.add_table(rows=3, cols=3, section=section, width=54000)\n"
+  },
+  {
+   "id": "usage-40",
+   "source": "docs/usage.md",
+   "title": "예제 33: 표 헤더 병합",
+   "url": "https://github.com/airmang/python-hwpx/blob/v7.2.1/docs/usage.md#예제-33-표-헤더-병합",
+   "code": "from hwpx import HwpxDocument\n\ndocument = HwpxDocument.new()\nsection = document.sections[0]\ntable = document.add_table(rows=2, cols=3, section=section)\ntable.merge_cells(0, 0, 0, 2)\n"
+  },
+  {
+   "id": "usage-41",
+   "source": "docs/usage.md",
+   "title": "예제 34: 셀 너비 조정",
+   "url": "https://github.com/airmang/python-hwpx/blob/v7.2.1/docs/usage.md#예제-34-셀-너비-조정",
+   "code": "from hwpx import HwpxDocument\n\ndocument = HwpxDocument.new()\nsection = document.sections[0]\ntable = document.add_table(rows=2, cols=2, section=section)\ncell = table.cell(1, 0)\ncell.set_size(width=7200)\n"
+  },
+  {
+   "id": "usage-42",
+   "source": "docs/usage.md",
+   "title": "예제 35: 표 행·열 수 확인",
+   "url": "https://github.com/airmang/python-hwpx/blob/v7.2.1/docs/usage.md#예제-35-표-행-열-수-확인",
+   "code": "from hwpx import HwpxDocument\n\ndocument = HwpxDocument.new()\nsection = document.sections[0]\ntable = document.add_table(rows=4, cols=2, section=section)\nprint(table.row_count, table.column_count)\n"
+  },
+  {
+   "id": "usage-43",
+   "source": "docs/usage.md",
+   "title": "예제 36: 도형 삽입",
+   "url": "https://github.com/airmang/python-hwpx/blob/v7.2.1/docs/usage.md#예제-36-도형-삽입",
+   "code": "from hwpx import HwpxDocument\n\ndocument = HwpxDocument.new()\nsection = document.sections[0]\nline = document.shapes.add_line(0, 0, 14400, 0, line_color=\"#333333\", section=section)\nrectangle = document.shapes.add_rectangle(14400, 7200, fill_color=\"#FFD9CC\", section=section)\nellipse = document.shapes.add_ellipse(9000, 4500, section=section)\n"
+  },
+  {
+   "id": "usage-44",
+   "source": "docs/usage.md",
+   "title": "예제 37: 도형 크기 변경",
+   "url": "https://github.com/airmang/python-hwpx/blob/v7.2.1/docs/usage.md#예제-37-도형-크기-변경",
+   "code": "from hwpx import HwpxDocument\n\ndocument = HwpxDocument.new()\nshape = document.shapes.add_rectangle(14400, 7200, section=document.sections[0])\nshape.resize(9000, 4500)\nprint(shape.shape_type, shape.width, shape.height)\n"
+  },
+  {
+   "id": "usage-45",
+   "source": "docs/usage.md",
+   "title": "예제 38: 책갈피·하이퍼링크 컨트롤 추가",
+   "url": "https://github.com/airmang/python-hwpx/blob/v7.2.1/docs/usage.md#예제-38-책갈피-하이퍼링크-컨트롤-추가",
+   "code": "from hwpx import HwpxDocument\n\ndocument = HwpxDocument.new()\nparagraph = document.add_paragraph(\"요약\")\ndocument.refs.add_bookmark(\"summary\", paragraph=paragraph)\ndocument.refs.add_hyperlink(\"https://example.com\", \"예시 사이트\", paragraph=paragraph)\ndocument.save(\"controls.hwpx\")\n"
+  },
+  {
+   "id": "usage-46",
+   "source": "docs/usage.md",
+   "title": "예제 39: 문단에서 다단 시작하기",
+   "url": "https://github.com/airmang/python-hwpx/blob/v7.2.1/docs/usage.md#예제-39-문단에서-다단-시작하기",
+   "code": "from hwpx import HwpxDocument\n\ndocument = HwpxDocument.new()\ndocument.add_paragraph(\"한 단으로 쓰는 머리글\")\nstart = document.add_paragraph(\"여기부터 두 단\")\ndocument.page.set_columns(2, same_gap=1200, paragraph=start)\ndocument.save(\"columns.hwpx\")\n"
+  },
+  {
+   "id": "usage-47",
+   "source": "docs/usage.md",
+   "title": "예제 40: 섹션 파트 이름 확인",
+   "url": "https://github.com/airmang/python-hwpx/blob/v7.2.1/docs/usage.md#예제-40-섹션-파트-이름-확인",
+   "code": "from hwpx import HwpxDocument\n\ndocument = HwpxDocument.new()\nprint([section.part_name for section in document.sections])\n"
+  },
+  {
+   "id": "usage-48",
+   "source": "docs/usage.md",
+   "title": "예제 41: 헤더 경로 목록 확인",
+   "url": "https://github.com/airmang/python-hwpx/blob/v7.2.1/docs/usage.md#예제-41-헤더-경로-목록-확인",
+   "code": "from hwpx import HwpxDocument\n\ndocument = HwpxDocument.new()\nprint(document.package.header_paths())\n"
+  },
+  {
+   "id": "usage-49",
+   "source": "docs/usage.md",
+   "title": "예제 42: 섹션 경로 목록 확인",
+   "url": "https://github.com/airmang/python-hwpx/blob/v7.2.1/docs/usage.md#예제-42-섹션-경로-목록-확인",
+   "code": "from hwpx import HwpxDocument\n\ndocument = HwpxDocument.new()\nprint(document.package.section_paths())\n"
+  },
+  {
+   "id": "usage-50",
+   "source": "docs/usage.md",
+   "title": "예제 43: 패키지 파트 이름 나열",
+   "url": "https://github.com/airmang/python-hwpx/blob/v7.2.1/docs/usage.md#예제-43-패키지-파트-이름-나열",
+   "code": "from hwpx import HwpxDocument\n\ndocument = HwpxDocument.new()\nprint(document.package.part_names())\n"
+  },
+  {
+   "id": "usage-51",
+   "source": "docs/usage.md",
+   "title": "예제 44: 헤더 파트 바이트 길이 확인",
+   "url": "https://github.com/airmang/python-hwpx/blob/v7.2.1/docs/usage.md#예제-44-헤더-파트-바이트-길이-확인",
+   "code": "from hwpx import HwpxDocument\n\ndocument = HwpxDocument.new()\nheader_paths = document.package.header_paths()\nif header_paths:\n    data = document.package.get_part(header_paths[0])\n    print(\"header bytes:\", len(data))\n"
+  },
+  {
+   "id": "usage-52",
+   "source": "docs/usage.md",
+   "title": "예제 45: version.xml 텍스트 읽기",
+   "url": "https://github.com/airmang/python-hwpx/blob/v7.2.1/docs/usage.md#예제-45-version-xml-텍스트-읽기",
+   "code": "from hwpx import HwpxDocument\n\ndocument = HwpxDocument.new()\nversion_text = document.package.get_text(\"version.xml\")\nprint(version_text.splitlines()[0])\n"
+  },
+  {
+   "id": "usage-53",
+   "source": "docs/usage.md",
+   "title": "예제 46: version.xml 속성 수정",
+   "url": "https://github.com/airmang/python-hwpx/blob/v7.2.1/docs/usage.md#예제-46-version-xml-속성-수정",
+   "code": "from hwpx import HwpxDocument\n\ndocument = HwpxDocument.new()\nversion_xml = document.package.get_xml(\"version.xml\")\nversion_xml.set(\"writer\", \"python-hwpx\")\ndocument.package.set_xml(\"version.xml\", version_xml)\n"
+  },
+  {
+   "id": "usage-54",
+   "source": "docs/usage.md",
+   "title": "예제 47: 새 파트 추가하기",
+   "url": "https://github.com/airmang/python-hwpx/blob/v7.2.1/docs/usage.md#예제-47-새-파트-추가하기",
+   "code": "from hwpx import HwpxDocument\n\ndocument = HwpxDocument.new()\ndocument.package.set_part(\"META-INF/notes.txt\", \"Generated with python-hwpx\")\n"
+  },
+  {
+   "id": "usage-55",
+   "source": "docs/usage.md",
+   "title": "예제 48: 문자 서식 ID 나열",
+   "url": "https://github.com/airmang/python-hwpx/blob/v7.2.1/docs/usage.md#예제-48-문자-서식-id-나열",
+   "code": "from hwpx import HwpxDocument\n\ndocument = HwpxDocument.new()\nfor style_id in sorted(document.styles.char_properties.keys()):\n    print(\"style:\", style_id)\n"
+  },
+  {
+   "id": "usage-56",
+   "source": "docs/usage.md",
+   "title": "예제 49: 문자 서식 세부 정보 조회",
+   "url": "https://github.com/airmang/python-hwpx/blob/v7.2.1/docs/usage.md#예제-49-문자-서식-세부-정보-조회",
+   "code": "from hwpx import HwpxDocument\n\ndocument = HwpxDocument.new()\nstyle_id = document.styles.ensure_run(bold=True)\nstyle = document.styles.char_property(style_id)\nif style:\n    print(style.color, style.underline_type)\n"
+  },
+  {
+   "id": "usage-57",
+   "source": "docs/usage.md",
+   "title": "예제 50: TODO 문단 찾아 출력",
+   "url": "https://github.com/airmang/python-hwpx/blob/v7.2.1/docs/usage.md#예제-50-todo-문단-찾아-출력",
+   "code": "from hwpx import HwpxDocument\n\ndocument = HwpxDocument.new()\nfor paragraph in document.paragraphs:\n    if \"TODO\" in paragraph.text:\n        print(paragraph.text)\n"
+  },
+  {
+   "id": "usage-58",
+   "source": "docs/usage.md",
+   "title": "예제 51: 섹션별 문단 수 계산",
+   "url": "https://github.com/airmang/python-hwpx/blob/v7.2.1/docs/usage.md#예제-51-섹션별-문단-수-계산",
+   "code": "from hwpx import HwpxDocument\n\ndocument = HwpxDocument.new()\ncounts = [len(section.paragraphs) for section in document.sections]\nprint(counts)\n"
+  },
+  {
+   "id": "usage-59",
+   "source": "docs/usage.md",
+   "title": "예제 52: 현재 여백 값 읽기",
+   "url": "https://github.com/airmang/python-hwpx/blob/v7.2.1/docs/usage.md#예제-52-현재-여백-값-읽기",
+   "code": "from hwpx import HwpxDocument\n\ndocument = HwpxDocument.new()\nsection = document.sections[0]\nmargins = section.properties.page_margins\nprint(margins.left, margins.right)\n"
+  },
+  {
+   "id": "usage-60",
+   "source": "docs/usage.md",
+   "title": "예제 53: 전체 번호 초기값 설정",
+   "url": "https://github.com/airmang/python-hwpx/blob/v7.2.1/docs/usage.md#예제-53-전체-번호-초기값-설정",
+   "code": "from hwpx import HwpxDocument\n\ndocument = HwpxDocument.new()\nsection = document.sections[0]\nsection.properties.set_start_numbers(page=1, table=1)\n"
+  },
+  {
+   "id": "usage-61",
+   "source": "docs/usage.md",
+   "title": "예제 54: 헤더 번호 초기값 읽기",
+   "url": "https://github.com/airmang/python-hwpx/blob/v7.2.1/docs/usage.md#예제-54-헤더-번호-초기값-읽기",
+   "code": "from hwpx import HwpxDocument\n\ndocument = HwpxDocument.new()\nif document.parts.headers:\n    begin = document.parts.headers[0].begin_numbering\n    print(begin.page, begin.table)\n"
+  },
+  {
+   "id": "usage-62",
+   "source": "docs/usage.md",
+   "title": "예제 55: 헤더 번호 초기값 조정",
+   "url": "https://github.com/airmang/python-hwpx/blob/v7.2.1/docs/usage.md#예제-55-헤더-번호-초기값-조정",
+   "code": "from hwpx import HwpxDocument\n\ndocument = HwpxDocument.new()\nif document.parts.headers:\n    document.parts.headers[0].set_begin_numbering(page=1, table=1)\n"
+  },
+  {
+   "id": "usage-63",
+   "source": "docs/usage.md",
+   "title": "예제 56: 헤더 글머리표 정의 나열",
+   "url": "https://github.com/airmang/python-hwpx/blob/v7.2.1/docs/usage.md#예제-56-헤더-글머리표-정의-나열",
+   "code": "from hwpx import HwpxDocument\n\ndocument = HwpxDocument.new()\nfor bullet_id, bullet in sorted(document.styles.bullets.items()):\n    print(bullet_id, bullet.char, bullet.para_head.alignment)\n"
+  },
+  {
+   "id": "usage-64",
+   "source": "docs/usage.md",
+   "title": "예제 57: 문단/스타일 참조 살펴보기",
+   "url": "https://github.com/airmang/python-hwpx/blob/v7.2.1/docs/usage.md#예제-57-문단-스타일-참조-살펴보기",
+   "code": "from hwpx import HwpxDocument\n\ndocument = HwpxDocument.new()\npara_pr = document.styles.paragraph_property(\"1\")\nstyle = document.styles.get(\"0\")\nif para_pr and style:\n    print(para_pr.alignment.horizontal, para_pr.tab_pr_id_ref, style.name)\n"
+  },
+  {
+   "id": "usage-65",
+   "source": "docs/usage.md",
+   "title": "예제 58: 변경 추적과 작성자 정보 확인",
+   "url": "https://github.com/airmang/python-hwpx/blob/v7.2.1/docs/usage.md#예제-58-변경-추적과-작성자-정보-확인",
+   "code": "from hwpx import HwpxDocument\n\ndocument = HwpxDocument.new()\nparagraph = document.add_paragraph(\"검토할 문장\")\ndocument.tracking.insert(paragraph, \" 덧붙인 글\", author=\"검토자\")\nfor change in document.tracking.changes:  # 문서 순서의 TrackedChange\n    print(change.change_id, change.kind, change.author, change.date)\nchange = document.tracking.change(1)\nif change:\n    print(change.paragraph.text)\nfor author in document.tracking.authors.values():\n    print(author.name, author.color)\n"
+  },
+  {
+   "id": "usage-66",
+   "source": "docs/usage.md",
+   "title": "예제 59: 바탕쪽 이름 수정하기",
+   "url": "https://github.com/airmang/python-hwpx/blob/v7.2.1/docs/usage.md#예제-59-바탕쪽-이름-수정하기",
+   "code": "from hwpx import HwpxDocument\n\nHM = \"{http://www.hancom.co.kr/hwpml/2011/master-page}\"\n\ndocument = HwpxDocument.new()\nif document.parts.master_pages:\n    master = document.parts.master_pages[0]\n    item = master.element.find(f\"{HM}masterPageItem\")\n    if item is not None:\n        item.set(\"name\", \"보고서 바탕쪽\")\n        master.mark_dirty()\ndocument.save(\"my-document.hwpx\")\n"
+  },
+  {
+   "id": "usage-67",
+   "source": "docs/usage.md",
+   "title": "예제 60: 문서 이력 주석 갱신",
+   "url": "https://github.com/airmang/python-hwpx/blob/v7.2.1/docs/usage.md#예제-60-문서-이력-주석-갱신",
+   "code": "from hwpx import HwpxDocument\n\nHHS = \"{http://www.hancom.co.kr/hwpml/2011/history}\"\n\ndocument = HwpxDocument.new()\nfor history in document.parts.histories:\n    comment = history.element.find(f\"{HHS}historyEntry/{HHS}comment\")\n    if comment is not None:\n        comment.text = \"QA 점검 완료\"\n        history.mark_dirty()\ndocument.save(\"my-document.hwpx\")\n"
+  },
+  {
+   "id": "usage-68",
+   "source": "docs/usage.md",
+   "title": "예제 61: 버전 메타데이터 업데이트",
+   "url": "https://github.com/airmang/python-hwpx/blob/v7.2.1/docs/usage.md#예제-61-버전-메타데이터-업데이트",
+   "code": "from hwpx import HwpxDocument\n\ndocument = HwpxDocument.new()\nif document.parts.version:\n    document.parts.version.element.set(\"appVersion\", \"15.0.0.100 WIN32\")\n    document.parts.version.mark_dirty()\n    document.save(\"my-document.hwpx\")\n"
+  },
+  {
+   "id": "usage-69",
+   "source": "docs/usage.md",
+   "title": "예제 62: 단락 삭제하기",
+   "url": "https://github.com/airmang/python-hwpx/blob/v7.2.1/docs/usage.md#예제-62-단락-삭제하기",
+   "code": "from hwpx import HwpxDocument\n\ndocument = HwpxDocument.new()\ndocument.add_paragraph(\"남길 문단\")\ndocument.add_paragraph(\"지울 문단\")\n# 마지막 단락 삭제\ndocument.paragraphs[-1].remove()\ndocument.save(\"my-document.hwpx\")\n"
+  },
+  {
+   "id": "usage-70",
+   "source": "docs/usage.md",
+   "title": "예제 63: 섹션 내 인덱스로 단락 삭제",
+   "url": "https://github.com/airmang/python-hwpx/blob/v7.2.1/docs/usage.md#예제-63-섹션-내-인덱스로-단락-삭제",
+   "code": "from hwpx import HwpxDocument\n\ndocument = HwpxDocument.new()\ndocument.add_paragraph(\"머리 문단\")\ndocument.add_paragraph(\"지울 문단\")\nsection = document.sections[0]\nsection.remove_paragraph(1)\nprint([paragraph.text for paragraph in section.paragraphs])  # ['머리 문단']\n"
+  },
+  {
+   "id": "usage-71",
+   "source": "docs/usage.md",
+   "title": "예제 64: 새 섹션 추가",
+   "url": "https://github.com/airmang/python-hwpx/blob/v7.2.1/docs/usage.md#예제-64-새-섹션-추가",
+   "code": "from hwpx import HwpxDocument\n\ndocument = HwpxDocument.new()\nnew_section = document.add_section()\nnew_section.add_paragraph(\"새 섹션의 내용\")\ndocument.save(\"my-document.hwpx\")\n"
+  },
+  {
+   "id": "usage-72",
+   "source": "docs/usage.md",
+   "title": "예제 65: 특정 위치에 섹션 삽입",
+   "url": "https://github.com/airmang/python-hwpx/blob/v7.2.1/docs/usage.md#예제-65-특정-위치에-섹션-삽입",
+   "code": "from hwpx import HwpxDocument\n\ndocument = HwpxDocument.new()\nmid = document.add_section(after=0)\nmid.add_paragraph(\"중간에 삽입\")\nprint(\"섹션 수:\", len(document.sections))\n"
+  },
+  {
+   "id": "usage-73",
+   "source": "docs/usage.md",
+   "title": "예제 66: 섹션 삭제",
+   "url": "https://github.com/airmang/python-hwpx/blob/v7.2.1/docs/usage.md#예제-66-섹션-삭제",
+   "code": "from hwpx import HwpxDocument\n\ndocument = HwpxDocument.new()\nif len(document.sections) > 1:\n    document.remove_section(len(document.sections) - 1)\n"
+  },
+  {
+   "id": "usage-74",
+   "source": "docs/usage.md",
+   "title": "있는 문서 고치기",
+   "url": "https://github.com/airmang/python-hwpx/blob/v7.2.1/docs/usage.md#있는-문서-고치기",
+   "code": "from io import BytesIO\n\nfrom hwpx import HwpxDocument\n\n# 실습용 양식\nform = HwpxDocument.new()\nform.page.set_header(text=\"2025학년도 ○○고등학교\")\nform.add_paragraph(\"2025학년도 현장체험학습 신청서\")\ntable = form.add_table(2, 2)\ntable.cell(0, 0).text = \"성  명\"\ntable.cell(1, 0).text = \"학  년\"\nform.add_paragraph(\"참석 여부: □ 예  □ 아니오\")\nform.fields.add(\"연락처\", prompt=\"연락처를 적으세요\", paragraph=form.add_paragraph(\"보호자 연락처: \"))\n\ndoc = HwpxDocument.open(BytesIO(form.to_bytes()))   # 실제로는 HwpxDocument.open(\"신청서.hwpx\")\n\n# 1. 글 바꾸기. everywhere=True면 표 칸·머리말·꼬리말·글상자의 글까지 바꾼다.\ndoc.text.replace(\"2025학년도\", \"2026학년도\", everywhere=True)\n\n# 2. 표 지도로 칸의 글과 위치를 읽고, 칸을 번호로 고치기\nfor cell in doc.tables.map()[\"tables\"][0][\"cells\"]:\n    print(cell[\"row\"], cell[\"col\"], cell[\"text\"])   # 0 0 성  명 / 1 0 학  년 ...\ndoc.tables[0].cell(0, 1).text = \"홍길동\"\ndoc.tables[0].cell(1, 1).text = \"2학년\"\n\n# 3. 누름틀(양식 필드) 채우기\ndoc.fields.fill(\"010-1234-5678\", name=\"연락처\")\n\ndoc.save(\"신청서-작성.hwpx\")\n"
+  },
+  {
+   "id": "usage-75",
+   "source": "docs/usage.md",
+   "title": "시험지·학습지",
+   "url": "https://github.com/airmang/python-hwpx/blob/v7.2.1/docs/usage.md#시험지-학습지",
+   "code": "from hwpx import HwpxDocument\nfrom hwpx.equation import latex_to_eqedit\n\ndoc = HwpxDocument.new()\ndoc.page.setup(paper_size=\"A4\", columns=2, column_gap_mm=8)   # 2단\n\n# 수식 문항: 문단 끝에 수식을 붙인다\nquestion = doc.add_paragraph(\"1. 다음 식의 값을 구하시오. \")\ndoc.shapes.add_equation(latex_to_eqedit(r\"\\frac{1}{2} + \\frac{1}{3}\"), paragraph=question)\n\n# 선택지: 탭으로 나누고 탭 위치를 mm로 준다\nchoices = doc.add_paragraph(\"① 1/6\\t② 2/5\\t③ 5/6\\t④ 1\\t⑤ 7/6\")\ndoc.styles.apply_paragraph_format(\n    paragraphs=[choices],\n    tab_stops=[{\"pos_mm\": 16}, {\"pos_mm\": 32}, {\"pos_mm\": 48}, {\"pos_mm\": 64}],\n)\n\n# 보기 상자: 연속한 문단에 같은 테두리를 주고 connect=True로 한 상자로 잇는다\ndoc.add_paragraph(\"2. <보기>에서 옳은 것만을 있는 대로 고른 것은?\")\nbox = [\n    doc.add_paragraph(\"<보기>\"),\n    doc.add_paragraph(\"ㄱ. 물은 1기압에서 100 ℃에 끓는다.\"),\n    doc.add_paragraph(\"ㄴ. 얼음은 물에 가라앉는다.\"),\n]\ndoc.styles.apply_paragraph_format(\n    paragraphs=box,\n    border={\"color\": \"#000000\", \"offset_mm\": 1.5, \"connect\": True},\n)\n\ndoc.save(\"문항지.hwpx\")\n"
+  },
+  {
+   "id": "usage-76",
+   "source": "docs/usage.md",
+   "title": "본문 데이터 모델 살펴보기",
+   "url": "https://github.com/airmang/python-hwpx/blob/v7.2.1/docs/usage.md#본문-데이터-모델-살펴보기",
+   "code": "from hwpx import HwpxDocument\nfrom hwpx.oxml.body import TrackChangeMark\n\ndocument = HwpxDocument.new()\nparagraph = document.add_paragraph(\"모델로 고칠 문장\")\nmodel = paragraph.model\n\nfor run_model in model.runs:\n    # 글 조각(TextSpan)을 글로 찾아 고칩니다. 문서 첫 문단의 첫 런은 구역 설정 컨트롤을 담은\n    # 빈 런이므로 runs[0]·controls[0] 같은 번호로 고르지 않습니다.\n    for span in run_model.text_spans:\n        if span.leading_text == \"모델로 고칠 문장\":\n            span.leading_text = \"모델로 고친 문장\"\n        # 변경 추적 태그도 타입으로 구분해 읽을 수 있습니다.\n        for mark in span.marks:\n            if isinstance(mark.element, TrackChangeMark):\n                print(mark.element.change_type, mark.element.is_begin)\n\n# 수정한 모델을 문단에 적용합니다.\nparagraph.apply_model(model)\nprint(paragraph.text)  # \"모델로 고친 문장\"\n"
+  },
+  {
+   "id": "usage-77",
+   "source": "docs/usage.md",
+   "title": "AI 파이프라인에서 읽기",
+   "url": "https://github.com/airmang/python-hwpx/blob/v7.2.1/docs/usage.md#ai-파이프라인에서-읽기",
+   "code": "from hwpx import HwpxDocument\n\ndoc = HwpxDocument.new()\ndoc.add_paragraph(\"운영 보고\")\ndoc.add_table(1, 2).cell(0, 0).text = \"참여 학생\"\noutline = doc.text.outline(max_chars=2000)\nprint(outline.to_text())                      # [s0p0] 본문 1문단: 운영 보고 ...\nfor place in doc.text.iter_paragraphs(where={\"cell\"}):\n    print(place.row, place.col, place.paragraph.text)   # 0 0 참여 학생 ...\n"
+  }
+ ]
+}
