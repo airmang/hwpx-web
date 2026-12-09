@@ -54,7 +54,8 @@ jobs:
         working-directory: packages/hwpx-web
         run: |
           HWPX=$(node -e 'import("./src/sdk/assets.js").then(m => console.log(m.PINS["python-hwpx"]))')
-          python -m pip install -q "python-hwpx==$HWPX" pytest openpyxl python-docx pillow
+          AUTO=$(node -e 'import("./src/sdk/assets.js").then(m => console.log(m.PINS["python-hwpx-automation"]))')
+          python -m pip install -q "python-hwpx==$HWPX" "python-hwpx-automation==$AUTO" pytest openpyxl python-docx pillow
           npm run test:py
       - name: Test - browser runtime, compat, SDK, Playground, Canvas
         if: steps.bump.outputs.changed == 'true'
