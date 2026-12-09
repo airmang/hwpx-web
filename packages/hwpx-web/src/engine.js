@@ -123,6 +123,13 @@ export class HwpxEngine {
     try { return this.call("read_text", { path: p, limit }); } finally { this.py.FS.unlink(p); }
   }
 
+  /** Engine layout preview of .hwpx bytes: { pages: [html, ...], tier, badge }. Breaks are estimates. */
+  previewPages(bytes, title = "문서") {
+    const p = `${ROOT}/out/_pv_${Date.now()}.hwpx`;
+    this.py.FS.writeFile(p, bytes);
+    try { return this.call("preview_pages", { path: p, title }); } finally { this.py.FS.unlink(p); }
+  }
+
   newDocument({ title = "", paragraphs = [], name = "문서.hwpx" } = {}) {
     const r = this.call("new_document", { title, paragraphs, name });
     return { ...r, bytes: this._take(r.file), name };

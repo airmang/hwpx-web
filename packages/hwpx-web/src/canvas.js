@@ -16,35 +16,18 @@ html,body{background:#ecece9}
 .dc-notes{max-width:794px;margin:16px auto 0;padding:0 12px}
 .dc-notes .hw-note{margin:0 0 8px;font-size:var(--text-sm)}
 .dc-wrap{padding:20px 12px 64px}
-.dc-page{background:var(--paper);max-width:794px;min-height:1123px;margin:0 auto 24px;padding:72px 76px;box-shadow:0 1px 2px rgba(0,0,0,.12),0 8px 24px rgba(0,0,0,.08);
-  font-family:var(--serif);font-size:15px;line-height:1.85;word-break:keep-all;color:#111}
-.dc-page h1{font-size:24px;text-align:center;margin:0 0 6px;letter-spacing:.02em}
-.dc-page .c{text-align:center}.dc-page .r{text-align:right}.dc-page .m{color:#666}
-.dc-page p{margin:0 0 .6em;white-space:pre-wrap}
-.dc-page .box{border:1px solid #111;padding:10px 16px;margin:14px 0;white-space:pre-wrap}
-.dc-page .rule2{border-top:3px double #111;margin:8px 0 22px}
-.dc-page .cut{border-top:1px dashed #111;margin:36px 0 26px;text-align:center;line-height:0}
-.dc-page .cut span{background:#fff;padding:0 10px;font-size:13px}
-.dc-page .sig{text-align:right;font-weight:700;font-size:18px;letter-spacing:.3em;margin-top:28px}
-.dc-page table{border-collapse:collapse;width:100%;margin:8px 0 14px;font-size:13.5px;line-height:1.5}
-.dc-page th,.dc-page td{border:1px solid #111;padding:5px 8px;text-align:center}
-.dc-page th{background:#f1f1ee;font-weight:700}
-.dc-page .band{border-bottom:1px solid #111;font-weight:700;margin:22px 0 8px;padding-bottom:3px}
-.dc-page .l1{font-weight:700;margin:6px 0 2px}.dc-page .l2{padding-left:18px}.dc-page .l3{padding-left:36px}.dc-page .ref{padding-left:36px;color:#555}
-.dc-page .pre{white-space:pre-wrap}
-.dc-exam-head{border:2px solid #111;display:grid;grid-template-columns:repeat(4,1fr);text-align:center;margin-bottom:18px;font-size:13.5px}
-.dc-exam-head div{padding:6px;border-right:1px solid #111}.dc-exam-head div:last-child{border-right:0}
-.dc-exam{columns:2;column-gap:36px;column-rule:1px solid #111;font-size:14px;line-height:1.75}
-.dc-q{break-inside:avoid;margin:0 0 18px}
-.dc-q .n{font-weight:700}
-.dc-q .bogi{border:1px solid #111;padding:6px 10px;margin:6px 0;white-space:pre-wrap}
-.dc-q .ch{padding-left:10px}
-.dc-q .ok{text-decoration:underline;text-decoration-color:var(--seal);text-decoration-thickness:2px}
-.dc-empty{display:grid;place-items:center;text-align:center;min-height:900px}
-.dc-empty h1{font-size:26px;margin-bottom:10px}
-.dc-empty ul{list-style:none;padding:0;margin:18px 0 0;font-family:var(--sans);font-size:14.5px;color:#333}
+.dc-pages{max-width:900px;margin:0 auto}
+.dc-slot{width:100%;overflow:hidden;margin:0 auto 4px}
+.dc-frame{display:block;width:900px;border:0;transform-origin:0 0;background:transparent}
+.dc-tabs{max-width:900px;margin:0 auto 8px;padding:0 12px}
+.dc-wait,.dc-empty{background:var(--paper);max-width:794px;margin:12mm auto;padding:72px 60px;box-shadow:0 0 0 1px #cfd4dc,0 6px 18px rgba(15,23,42,.16);font-family:var(--serif);text-align:center}
+.dc-wait{color:var(--muted);min-height:400px;display:grid;place-items:center}
+.dc-empty{min-height:700px;display:grid;place-items:center}
+.dc-empty h1{font-size:26px;margin:0 0 10px}
+.dc-empty .m{color:#666}
+.dc-empty ul{list-style:none;padding:0;margin:18px 0 0;font-family:var(--sans);font-size:14.5px;color:#333;text-align:left}
 .dc-empty li{padding:6px 0;margin:0;border-bottom:1px solid #e3e3e0}
-@media (max-width:820px){.dc-page{padding:36px 22px;min-height:0}.dc-exam{columns:1}}
+@media (max-width:820px){.dc-empty,.dc-wait{padding:36px 20px;margin:16px 8px}}
 `;
 
 const KIND_LABEL = { 양식: "학교 서식", 보고서: "계획서·보고서", 시험지: "시험지", 문서: "한글 문서" };
@@ -62,101 +45,31 @@ export function explain(msg) {
   return s.replace(/^\w+Error: /, "");
 }
 
-// ---------------------------------------------------------------- renderers (paper preview)
+// ---------------------------------------------------------------- preview
+// The preview is drawn by our engine from the real .hwpx file (python-hwpx-automation layout preview),
+// so what you see is what you download. Page and line breaks are the engine's estimate of Hancom's.
 
-function letter(v, form) {
-  const reply = form.includes("회신");
-  return [
-    h("div", { class: "c m" }, [v.학교명, v.교육목표].filter(Boolean).join("  ·  ")),
-    h("h1", null, "가 정 통 신 문"),
-    h("div", { class: "rule2" }),
-    h("div", { class: "r m", style: { fontSize: "13px" } }, [v.담당부서, v.전화, v.주소].filter((x) => x && !/^[○0\-\s]+$/.test(x)).join(" · ")),
-    h("h1", { style: { fontSize: "20px", margin: "22px 0 18px" } }, v.제목),
-    v.인사말 && h("p", null, v.인사말),
-    v.본문 && h("p", null, v.본문),
-    v.핵심안내 && h("div", { class: "box" }, v.핵심안내),
-    h("p", { class: "c", style: { marginTop: "26px" } }, v.작성일),
-    h("div", { class: "sig" }, v.학교장),
-    reply && h("div", { class: "cut" }, h("span", null, "✂ 자르는 선")),
-    reply && h("h1", { style: { fontSize: "20px" } }, v.회신제목 || "회 신 서"),
-    reply && v.회신안내 && h("p", null, v.회신안내),
-    reply && h("p", { class: "box" }, v.회신내용 || ""),
-    reply && h("p", { class: "r", style: { marginTop: "20px" } }, "학년    반    번   학생 이름:             보호자:             (서명)"),
-  ];
+const PAGE_W = 900; // engine page documents are A4 (210mm) plus 12mm padding each side
+
+function framePage(html) {
+  const f = h("iframe", { class: "dc-frame", title: "문서 미리보기", sandbox: "allow-same-origin" });
+  f.srcdoc = html;
+  const fit = () => {
+    const d = f.contentDocument;
+    if (!d?.documentElement) return;
+    const scale = Math.min(1, (f.parentElement?.clientWidth || PAGE_W) / PAGE_W);
+    const hgt = d.documentElement.scrollHeight;
+    f.style.height = `${hgt}px`;
+    f.style.transform = scale < 1 ? `scale(${scale})` : "";
+    f.parentElement.style.height = `${Math.ceil(hgt * scale)}px`;
+  };
+  f.addEventListener("load", () => { fit(); setTimeout(fit, 400); });
+  addEventListener("resize", fit);
+  return h("div", { class: "dc-slot" }, f);
 }
 
-function minutes(v) {
-  const rows = [["회 의 명", v.회의명], ["일    시", v.일시], ["장    소", v.장소], ["참 석 자", v.참석], ["불 참 자", v.불참], ["안    건", v.안건], ["협의 내용", v.협의내용], ["결정 사항", v.결정사항], ["후속 조치", v.후속조치]];
-  return [
-    h("h1", null, v.제목 || "회 의 록"),
-    h("div", { class: "r m", style: { fontSize: "13px", margin: "6px 0 14px" } }, [v.부서, v.작성일].filter(Boolean).join(" · ")),
-    h("table", null, rows.map(([k, val]) => h("tr", null, h("th", { style: { width: "110px" } }, k), h("td", { style: { textAlign: "left", whiteSpace: "pre-wrap", height: /협의|결정|후속/.test(k) ? "110px" : "", verticalAlign: "top" } }, val || "")))),
-    h("p", { class: "r", style: { marginTop: "18px" } }, `작성자: ${v.작성자 || ""}     확인자: ${v.확인자 || ""}`),
-  ];
-}
-
-function report(plan) {
-  return (plan.blocks || []).map((b) => {
-    const v = b.values || {};
-    switch (b.role) {
-      case "표제": return h("div", { class: "c", style: { marginBottom: "4px" } }, h("div", { class: "m" }, v.위), h("h1", null, v.아래));
-      case "날짜": return h("div", { class: "c m", style: { marginBottom: "18px" } }, b.text);
-      case "쪽나눔": return h("div", { class: "rule2" });
-      case "띠": return h("div", { class: "band" }, `${v.번호 || ""}. ${v.제목 || ""}`);
-      case "1단계": return h("div", { class: "l1" }, `□ ${b.text || ""}`);
-      case "2단계": return h("div", { class: "l2" }, `○ ${b.text || ""}`);
-      case "3단계": return h("div", { class: "l3" }, `- ${b.text || ""}`);
-      case "참고": return h("div", { class: "ref" }, `※ ${b.text || ""}`);
-      default:
-        if (b.rows) return sheetTable(b.rows);
-        return h("div", { class: "m", style: { fontSize: "13px" } }, `[${b.role}${b.text ? `: ${b.text}` : ""}]`);
-    }
-  });
-}
-
-function sheetTable(rows) {
-  const cols = [...new Set(rows.flatMap((r) => Object.keys(r)))];
-  return h("table", null, h("tr", null, cols.map((c) => h("th", null, c))), rows.map((r) => h("tr", null, cols.map((c) => h("td", null, r[c] ?? "")))));
-}
-
-function mdInline(text) {
-  const out = [];
-  String(text).split(/(__[^_]+__)/).forEach((part) => out.push(/^__.+__$/.test(part) ? h("u", null, part.slice(2, -2)) : part));
-  return out;
-}
-
-function exam(md) {
-  const fm = {};
-  const body = md.replace(/^---\n([\s\S]*?)\n---\s*/, (_, f) => { f.split("\n").forEach((l) => { const i = l.indexOf(":"); if (i > 0) fm[l.slice(0, i).trim()] = l.slice(i + 1).trim(); }); return ""; });
-  const qs = [];
-  let cur = null, box = null;
-  for (const line of body.split("\n")) {
-    if (box) { if (line.trim() === ":::") { cur.parts.push(h("div", { class: "bogi" }, box.kind === "보기" ? h("div", { class: "c", style: { fontSize: "12.5px" } }, "〈보 기〉") : null, mdBlock(box.lines))); box = null; } else box.lines.push(line); continue; }
-    let m;
-    if ((m = line.match(/^#{2,3}\s+(.+)$/))) { cur = { head: m[1], parts: [] }; qs.push(cur); continue; }
-    if (!cur) continue;
-    if ((m = line.match(/^:::(\S+)/))) { box = { kind: m[1], lines: [] }; continue; }
-    if ((m = line.match(/^(\*?)([①②③④⑤].*)$/))) { cur.parts.push(h("div", { class: "ch" }, h("span", { class: m[1] ? "ok" : "" }, mdInline(m[2])))); continue; }
-    if (line.trim()) cur.parts.push(h("div", null, mdInline(line)));
-  }
-  const head = (s) => s.replace(/\[([\d.]+)점\]/, (_, p) => `[${+p}점]`);
-  return [
-    h("div", { class: "c" }, h("h1", { style: { fontSize: "20px" } }, `${fm.학년도 || "20○○"}학년도 ${fm.학기 || "○"}학기 ${fm.차 === "2" ? "2차" : "1차"} 지필평가`)),
-    h("div", { class: "dc-exam-head" }, h("div", null, `${fm.학년 || "○"}학년`), h("div", null, fm.과목 || "과목"), h("div", null, fm.시행 || ""), h("div", null, fm.만점 ? `${fm.만점}점 만점` : "")),
-    h("div", { class: "dc-exam" }, qs.map((q) => h("div", { class: "dc-q" }, h("div", { class: "n" }, head(q.head)), q.parts))),
-    h("p", { class: "m r", style: { fontSize: "12.5px", marginTop: "14px" } }, "빨간 밑줄은 미리보기에서만 보이는 정답 표시예요. 문항지 파일에는 나오지 않아요."),
-  ];
-}
-
-function mdBlock(lines) {
-  const t = lines.filter((l) => l.trim());
-  if (t.length && t.every((l) => l.trim().startsWith("|"))) {
-    const cells = (l) => l.trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim());
-    const [hd, , ...rows] = t;
-    const cols = cells(hd);
-    return sheetTable(rows.map((r) => Object.fromEntries(cells(r).map((c, i) => [cols[i], c]))));
-  }
-  return h("div", { class: "pre" }, t.join("\n"));
+function showPages(box, pv) {
+  box.replaceChildren(...pv.pages.map(framePage));
 }
 
 // ---------------------------------------------------------------- app
@@ -181,27 +94,18 @@ export async function mountDoc(DOC, { root = document.body } = {}) {
   const st = h("span", { class: "st" }, kind ? "문서 엔진 준비 중" : "");
   const actions = h("span", { style: { display: "flex", gap: "8px" } });
   const notes = h("div", { class: "dc-notes" });
-  const page = h("div", { class: "dc-page" });
+  const tabs = h("div", { class: "dc-tabs" });
+  const pages = h("div", { class: "dc-pages" });
   root.append(
     h("div", { class: "dc-bar" }, h("span", { class: "t" }, title), kind && h("span", { class: "k" }, KIND_LABEL[kind] || kind), h("span", { class: "sp" }), st, actions),
-    notes, h("div", { class: "dc-wrap" }, page));
+    notes, h("div", { class: "dc-wrap" }, tabs, pages));
 
   if (!kind) {
-    page.classList.add("dc-empty");
-    page.append(h("div", null, h("h1", null, "어떤 문서를 만들까요?"), h("p", { class: "m" }, "아래 채팅창에 말하면 이 종이에 문서가 채워져요."),
-      h("ul", null, ["12월 19일 2학년 현장체험학습 가정통신문 써 줘. 회신서도 붙여 줘", "디지털 수업 나눔 운영 계획서 만들어 줘", "정보 2단원 5지선다 10문항 시험지 만들어 줘", "어제 학년 협의회 회의록 정리해 줘"].map((t) => h("li", null, `“${t}”`)))));
+    pages.append(h("div", { class: "dc-empty" }, h("div", null, h("h1", null, "어떤 문서를 만들까요?"), h("p", { class: "m" }, "아래 채팅창에 말하면 이 자리에 실제 한글 문서가 그려져요."),
+      h("ul", null, ["12월 19일 2학년 현장체험학습 가정통신문 써 줘. 회신서도 붙여 줘", "디지털 수업 나눔 운영 계획서 만들어 줘", "정보 2단원 5지선다 10문항 시험지 만들어 줘", "어제 학년 협의회 회의록 정리해 줘"].map((t) => h("li", null, `“${t}”`))))));
     return;
   }
-
-  const put = page.append.bind(page);
-  page.append = (...xs) => put(...xs.filter((x) => x != null && x !== false && x !== ""));
-  try {
-    if (kind === "양식" && DOC.kit === "가정통신문") page.append(...letter(DOC.values || {}, DOC.form || ""));
-    else if (kind === "양식" && DOC.kit === "회의록") page.append(...minutes(DOC.values || {}));
-    else if (kind === "보고서") page.append(...report(DOC.plan || {}));
-    else if (kind === "시험지") page.append(...exam(DOC.markdown || ""));
-    else if (kind === "문서") page.append(h("h1", null, DOC.title || ""), ...(DOC.paragraphs || []).map((p) => h("p", null, p)));
-  } catch (e) { console.error(e); }
+  pages.append(h("div", { class: "dc-wait" }, "문서를 만드는 중이에요"));
 
   const note = (text, k = "warn") => notes.append(h("div", { class: `hw-note ${k}` }, text));
   try {
@@ -209,17 +113,27 @@ export async function mountDoc(DOC, { root = document.body } = {}) {
     const hwpx = await loadHwpx({ features, onProgress: (p) => { st.textContent = p.label; } });
     await tick();
     const files = build(hwpx, DOC, title);
-    if (kind === "양식" && !["가정통신문", "회의록"].includes(DOC.kit)) page.append(h("div", { class: "pre" }, hwpx.readText(files[0].bytes, 8000).text));
+    st.textContent = "미리보기 그리는 중";
+    await tick();
+    const previews = files.map((f) => hwpx.previewPages(f.bytes, f.name));
+    showPages(pages, previews[0]);
+    if (files.length > 1) {
+      const seg = h("div", { class: "hw-seg", role: "radiogroup" });
+      const draw = (i) => seg.replaceChildren(...files.map((f, j) => h("button", { type: "button", role: "radio", "aria-checked": String(i === j), class: i === j ? "on" : "", onclick: () => { draw(j); showPages(pages, previews[j]); } }, f.label)));
+      draw(0);
+      tabs.append(seg);
+    }
     for (const [i, f] of files.entries()) {
-      const b = h("button", { class: `hw-btn ${i === 0 ? "primary" : ""}`, type: "button", onclick: () => download(f.bytes, f.name) }, f.label ? `${f.label} 내려받기` : "내려받기");
-      actions.append(b);
+      actions.append(h("button", { class: `hw-btn ${i === 0 ? "primary" : ""}`, type: "button", onclick: () => download(f.bytes, f.name) }, f.label ? `${f.label} 내려받기` : "내려받기"));
     }
     for (const w of files.warnings || []) note(explain(w));
+    note("미리보기는 엔진이 실제 파일을 그린 화면이에요. 쪽·줄 나눔은 추정이라 한/글과 조금 다를 수 있어요.", "info");
     st.textContent = `준비됨 · ${(hwpx.info.loadMs / 1000).toFixed(1)}초`;
     st.classList.add("ready");
   } catch (e) {
     console.error(e);
     st.textContent = "만들지 못했어요";
+    pages.replaceChildren();
     const list = e.lint || [e.message || String(e)];
     list.forEach((m) => note(typeof m === "string" ? explain(m) : `${m.line ? `${m.line}행: ` : ""}${explain(m.message)}`, "bad"));
     note("채팅창에 위 내용을 그대로 붙여 고쳐 달라고 하면 돼요.", "info");

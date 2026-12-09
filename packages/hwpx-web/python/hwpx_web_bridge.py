@@ -81,6 +81,17 @@ def read_text(path: str, limit: int = 20000) -> dict:
     return {"text": text[:limit], "chars": len(text), "valid": d.validate().ok}
 
 
+def preview_pages(path: str, title: str = "문서") -> dict:
+    """Engine layout preview of a real .hwpx file (python-hwpx-automation), one HTML document per page.
+
+    Page and line breaks are the engine's estimate of Hancom's; the tier/badge say so honestly.
+    """
+    from hwpx_automation.preview import render_layout_preview
+
+    p = render_layout_preview(Path(path).read_bytes(), mode="pages", title=title)
+    return {"pages": p.page_html_documents(title=title), "tier": p.fidelity_tier, "badge": p.badge}
+
+
 # ---------------------------------------------------------------- forms (hwpx-school form_kit)
 
 
