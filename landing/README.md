@@ -12,4 +12,4 @@
 node scripts/landing-sync-prompt.mjs path/to/start.prompt.txt
 ```
 
-`화면 1~4` 자리는 아직 비어 있습니다. 실제 화면을 `landing/img/step1.png`처럼 넣고 `.shot` 안의 `<span>`을 `<img>`로 바꾸면 됩니다.
+사용 순서 화면은 `landing/img/step1~4.png`입니다(학교 계정 화면, 학교명·계정 표시는 흐리게 처리).
