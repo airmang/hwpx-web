@@ -27,10 +27,14 @@ html,body{background:#ecece9}
 .dc-empty .m{color:#666}
 .dc-empty ul{list-style:none;padding:0;margin:18px 0 0;font-family:var(--sans);font-size:14.5px;color:#333;text-align:left}
 .dc-empty li{padding:6px 0;margin:0;border-bottom:1px solid #e3e3e0}
+.dc-drop{margin:26px 0 0;border:1.5px dashed #9a9a96;padding:18px 16px;font-family:var(--sans);font-size:14.5px;color:#333;cursor:pointer;background:#fbfbf9}
+.dc-drop.over{border-color:var(--ink);background:#f1f1ec}
+.dc-drop b{display:block;font-family:var(--serif);font-size:16px;margin-bottom:4px;color:var(--ink)}
+.dc-copy{max-width:794px;margin:0 auto 12px;padding:0 12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:var(--text-sm)}
 @media (max-width:820px){.dc-empty,.dc-wait{padding:36px 20px;margin:16px 8px}}
 `;
 
-const KIND_LABEL = { 양식: "학교 서식", 보고서: "계획서·보고서", 시험지: "시험지", 문서: "한글 문서" };
+const KIND_LABEL = { 양식: "학교 서식", 보고서: "계획서·보고서", 시험지: "시험지", 문서: "한글 문서", 고치기: "내 문서 고치기" };
 const safeName = (s) => String(s || "문서").replace(/[\\/:*?"<>|｢｣「」]/g, "").replace(/\s+/g, " ").trim() || "문서";
 const tick = () => new Promise((r) => setTimeout(r, 20));
 
@@ -82,6 +86,48 @@ function showPages(box, pv) {
   box.replaceChildren(...pv.pages.map(framePage));
 }
 
+// ---------------------------------------------------------------- the teacher's own file
+// A dropped .hwp/.hwpx stays in this browser (IndexedDB) so it survives Canvas re-running the code
+// when Gemini edits DOC. It is never sent anywhere.
+
+const STORE = { db: "hwpx-web", os: "files", key: "current" };
+let memFile = null;
+function idb() {
+  return new Promise((res, rej) => {
+    const r = indexedDB.open(STORE.db, 1);
+    r.onupgradeneeded = () => r.result.createObjectStore(STORE.os);
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+  });
+}
+async function saveFile(f) {
+  memFile = f;
+  try { const db = await idb(); await new Promise((res, rej) => { const t = db.transaction(STORE.os, "readwrite"); t.objectStore(STORE.os).put(f, STORE.key); t.oncomplete = res; t.onerror = () => rej(t.error); }); } catch { /* storage blocked: memory only */ }
+}
+async function loadFile() {
+  if (memFile) return memFile;
+  try { const db = await idb(); return await new Promise((res) => { const r = db.transaction(STORE.os).objectStore(STORE.os).get(STORE.key); r.onsuccess = () => res(r.result || null); r.onerror = () => res(null); }); } catch { return null; }
+}
+
+function dropZone(text, onFile) {
+  const input = h("input", { type: "file", accept: ".hwp,.hwpx", style: { display: "none" } });
+  const z = h("div", { class: "dc-drop", role: "button", tabindex: "0" }, h("b", null, text), "한글 파일(.hwp, .hwpx)을 여기에 끌어다 놓거나 눌러서 고르세요. 파일은 이 화면 안에서만 열려요.", input);
+  const take = async (file) => {
+    if (!file) return;
+    if (!/\.(hwpx?|HWPX?)$/.test(file.name)) { toast("한글 파일(.hwp, .hwpx)만 열 수 있어요"); return; }
+    onFile({ name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) });
+  };
+  z.addEventListener("click", () => input.click());
+  z.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") input.click(); });
+  input.addEventListener("change", () => take(input.files[0]));
+  z.addEventListener("dragover", (e) => { e.preventDefault(); z.classList.add("over"); });
+  z.addEventListener("dragleave", () => z.classList.remove("over"));
+  z.addEventListener("drop", (e) => { e.preventDefault(); z.classList.remove("over"); take(e.dataTransfer.files[0]); });
+  return z;
+}
+
+const stem = (n) => String(n || "문서").replace(/\.(hwpx?|HWPX?)$/, "");
+
 // ---------------------------------------------------------------- app
 
 /**
@@ -91,6 +137,7 @@ function showPages(box, pv) {
  *   { kind:"보고서", plan:{ blocks:[...] } }
  *   { kind:"시험지", markdown:"---\n...\n---\n\n## 1. [5점] ..." }
  *   { kind:"문서", title:"...", paragraphs:["..."] }
+ *   { kind:"고치기", 파일:"작년.hwp", 고쳐쓰기:{ "s0p3": "새 글" }, 바꾸기:[{ 찾기:"2025", 바꿀글:"2026" }] }
  */
 export async function mountDoc(DOC, { root = document.body } = {}) {
   injectStyles();
@@ -110,14 +157,74 @@ export async function mountDoc(DOC, { root = document.body } = {}) {
     h("div", { class: "dc-bar" }, h("span", { class: "t" }, title), kind && h("span", { class: "k" }, KIND_LABEL[kind] || kind), h("span", { class: "sp" }), st, actions),
     notes, h("div", { class: "dc-wrap" }, tabs, pages));
 
+  const note = (text, k = "warn") => notes.append(h("div", { class: `hw-note ${k}` }, text));
+  const ready = (hwpx) => { st.textContent = `준비됨 · ${(hwpx.info.loadMs / 1000).toFixed(1)}초`; st.classList.add("ready"); };
+  const fail = (e) => {
+    console.error(e);
+    st.textContent = "만들지 못했어요";
+    pages.replaceChildren();
+    const list = e.lint || [e.message || String(e)];
+    list.forEach((m) => note(typeof m === "string" ? explain(m) : `${m.line ? `${m.line}행: ` : ""}${explain(m.message)}`, "bad"));
+    note("채팅창에 위 내용을 그대로 붙여 고쳐 달라고 하면 돼요.", "info");
+  };
+
+  // The teacher dropped a file: show it and hand Gemini its numbered text.
+  const openOwn = async (f) => {
+    await saveFile(f);
+    root.querySelector(".dc-bar .t").textContent = stem(f.name);
+    document.title = stem(f.name);
+    pages.replaceChildren(h("div", { class: "dc-wait" }, "파일을 여는 중이에요"));
+    notes.replaceChildren();
+    try {
+      const hwpx = await loadHwpx({ features: [], onProgress: (p) => { st.textContent = p.label; } });
+      await tick();
+      const r = hwpx.openFile(f.bytes, `${stem(f.name)}.hwpx`);
+      showPages(pages, hwpx.previewPages(r.bytes, f.name));
+      const ask = `Canvas에 내 파일 "${f.name}"을 열었어. 아래는 그 글이야. 고칠 때는 DOC를 { kind: "고치기", 파일: ${JSON.stringify(f.name)}, 고쳐쓰기: { "[ ] 안의 번호": "새 글" }, 바꾸기: [{ 찾기: "…", 바꿀글: "…" }] } 로 써 줘.\n\n${r.outline}${r.complete ? "" : "\n…(글이 길어 앞부분만)"}`;
+      notes.append(h("div", { class: "dc-copy" }, h("button", { class: "hw-btn primary", type: "button", onclick: async () => { try { await navigator.clipboard.writeText(ask); toast("복사했어요. 채팅창에 붙여 넣고 고칠 내용을 말씀하세요"); } catch { prompt("아래 글을 복사해 채팅창에 붙여 넣으세요", ask); } } }, "글 복사"),
+        h("span", null, "‘글 복사’를 누르고 채팅창에 붙여 넣은 뒤, 고칠 내용을 말씀하세요.")));
+      if (r.converted) note("한글 97~2022(.hwp) 파일을 .hwpx로 바꿔 열었어요. 내려받는 파일은 .hwpx예요.", "info");
+      actions.replaceChildren(h("button", { class: "hw-btn", type: "button", onclick: () => download(r.bytes, `${stem(f.name)}.hwpx`) }, ".hwpx로 내려받기"));
+      ready(hwpx);
+    } catch (e) { fail(e); }
+  };
+
   if (!kind) {
     pages.append(h("div", { class: "dc-empty" }, h("div", null, h("h1", null, "어떤 문서를 만들까요?"), h("p", { class: "m" }, "아래 채팅창에 말하면 이 자리에 실제 한글 문서가 그려져요."),
-      h("ul", null, ["12월 19일 2학년 현장체험학습 가정통신문 써 줘. 회신서도 붙여 줘", "디지털 수업 나눔 운영 계획서 만들어 줘", "정보 2단원 5지선다 10문항 시험지 만들어 줘", "어제 학년 협의회 회의록 정리해 줘"].map((t) => h("li", null, `“${t}”`))))));
+      h("ul", null, ["12월 19일 2학년 현장체험학습 가정통신문 써 줘. 회신서도 붙여 줘", "디지털 수업 나눔 운영 계획서 만들어 줘", "정보 2단원 5지선다 10문항 시험지 만들어 줘", "어제 학년 협의회 회의록 정리해 줘"].map((t) => h("li", null, `“${t}”`))),
+      dropZone("작년 문서나 받은 양식을 고칠 때", openOwn))));
+    return;
+  }
+
+  if (kind === "고치기") {
+    const run = async (f) => {
+      pages.replaceChildren(h("div", { class: "dc-wait" }, "문서를 고치는 중이에요"));
+      try {
+        const hwpx = await loadHwpx({ features: [], onProgress: (p) => { st.textContent = p.label; } });
+        await tick();
+        const src = hwpx.openFile(f.bytes, "원본.hwpx");
+        const name = `${stem(f.name)}_고침.hwpx`;
+        const r = hwpx.editFile(src.bytes, { changes: DOC.고쳐쓰기 || {}, replace: DOC.바꾸기 || [], name });
+        st.textContent = "미리보기 그리는 중";
+        await tick();
+        showPages(pages, hwpx.previewPages(r.bytes, name));
+        actions.replaceChildren(h("button", { class: "hw-btn primary", type: "button", onclick: () => download(r.bytes, name) }, "고친 문서 내려받기"));
+        if (r.unknown_ids?.length) note(`이 번호는 문서에 없어요: ${r.unknown_ids.join(", ")}. 채팅에 그대로 붙여 다시 고쳐 달라고 하세요.`);
+        if (r.not_found?.length) note(`이 말은 문서에서 찾지 못했어요: ${r.not_found.join(", ")}`);
+        if (r.overflow?.length) note(`글이 길어 칸을 넘칠 수 있어요: ${r.overflow.join(", ")}`);
+        note("미리보기는 엔진이 실제 파일을 그린 화면이에요. 쪽·줄 나눔은 추정이라 한/글과 조금 다를 수 있어요.", "info");
+        ready(hwpx);
+      } catch (e) { fail(e); }
+    };
+    const f = await loadFile();
+    if (f && (!DOC.파일 || f.name === DOC.파일)) { run(f); return; }
+    st.textContent = "";
+    pages.replaceChildren(h("div", { class: "dc-empty" }, h("div", null, h("h1", null, "고칠 파일을 다시 놓아 주세요"),
+      h("p", { class: "m" }, DOC.파일 ? `“${DOC.파일}”을(를) 아래에 놓으면 채팅에서 말한 대로 고쳐서 보여 드려요.` : "아래에 파일을 놓으면 채팅에서 말한 대로 고쳐서 보여 드려요."),
+      dropZone("고칠 파일", async (nf) => { await saveFile(nf); run(nf); }))));
     return;
   }
   pages.append(h("div", { class: "dc-wait" }, "문서를 만드는 중이에요"));
-
-  const note = (text, k = "warn") => notes.append(h("div", { class: `hw-note ${k}` }, text));
   try {
     const features = { 양식: ["form"], 보고서: ["report"], 시험지: ["exam"], 문서: [] }[kind] || [];
     const hwpx = await loadHwpx({ features, onProgress: (p) => { st.textContent = p.label; } });
@@ -138,22 +245,15 @@ export async function mountDoc(DOC, { root = document.body } = {}) {
     }
     for (const w of files.warnings || []) note(explain(w));
     note("미리보기는 엔진이 실제 파일을 그린 화면이에요. 쪽·줄 나눔은 추정이라 한/글과 조금 다를 수 있어요.", "info");
-    st.textContent = `준비됨 · ${(hwpx.info.loadMs / 1000).toFixed(1)}초`;
-    st.classList.add("ready");
-  } catch (e) {
-    console.error(e);
-    st.textContent = "만들지 못했어요";
-    pages.replaceChildren();
-    const list = e.lint || [e.message || String(e)];
-    list.forEach((m) => note(typeof m === "string" ? explain(m) : `${m.line ? `${m.line}행: ` : ""}${explain(m.message)}`, "bad"));
-    note("채팅창에 위 내용을 그대로 붙여 고쳐 달라고 하면 돼요.", "info");
-  }
+    ready(hwpx);
+  } catch (e) { fail(e); }
 }
 
 function docTitle(D) {
   if (D.kind === "양식") return D.values?.제목 || D.form || "서식";
   if (D.kind === "보고서") return D.plan?.blocks?.find((b) => b.role === "표제")?.values?.아래 || "보고서";
   if (D.kind === "시험지") { const f = (k) => (D.markdown || "").match(new RegExp(`^${k}:\\s*(.+)$`, "m"))?.[1]; return `${f("학년") || ""}학년 ${f("과목") || ""} 시험지`.trim(); }
+  if (D.kind === "고치기") return `${stem(D.파일 || "문서")} (고침)`;
   return D.title || "문서";
 }
 

@@ -93,6 +93,49 @@ def preview_pages(path: str, title: str = "문서") -> dict:
     return {"pages": p.page_html_documents(title=title), "tier": p.fidelity_tier, "badge": p.badge}
 
 
+# ---------------------------------------------------------------- the teacher's own file (.hwpx or .hwp)
+
+
+def open_file(path: str, name: str = "문서.hwpx", max_chars: int = 12000) -> dict:
+    """Open a teacher's .hwpx or .hwp (HWP 5.0 is converted by python-hwpx) and return it as .hwpx
+    plus a numbered outline ("[id] 자리: 글") that Gemini can use to say what to change."""
+    from hwpx import HwpxDocument
+
+    d = HwpxDocument.open(path)
+    out = _out(name)
+    d.save(out)
+    o = d.text.outline(max_chars=max_chars)
+    return {"file": out, "outline": o.to_text(), "complete": o.complete,
+            "converted": not Path(path).read_bytes().startswith(b"PK")}
+
+
+def edit_file(path: str, changes: dict | None = None, replace: list | None = None,
+              name: str = "고친 문서.hwpx") -> dict:
+    """Apply Gemini's edits to the teacher's file: changes = {outline id: new text} (whole paragraph),
+    replace = [{"찾기": ..., "바꿀글": ...}] (every occurrence, also in tables, headers, footers)."""
+    from hwpx import HwpxDocument
+
+    d = HwpxDocument.open(path)
+    report: dict = {"unknown_ids": [], "overflow": [], "not_found": [], "replaced": 0}
+    if changes:
+        r = d.text.apply_changes({str(k): str(v) for k, v in changes.items()})
+        rd = r.to_dict()
+        report["unknown_ids"] = list(rd.get("unknownIds") or [])
+        report["overflow"] = [str(x.get("id", x)) if isinstance(x, dict) else str(x) for x in (rd.get("overflow") or [])]
+    for item in replace or []:
+        find = str(item.get("찾기") or item.get("find") or "")
+        new = str(item.get("바꿀글") if item.get("바꿀글") is not None else item.get("replace", ""))
+        if not find:
+            continue
+        n = d.text.replace(find, new, everywhere=True)
+        report["replaced"] += n
+        if n == 0:
+            report["not_found"].append(find)
+    out = _out(name)
+    d.save(out)
+    return {"file": out, **report}
+
+
 # ---------------------------------------------------------------- forms (hwpx-school form_kit)
 
 

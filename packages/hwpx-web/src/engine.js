@@ -136,6 +136,26 @@ export class HwpxEngine {
     try { return this.call("read_text", { path: p, limit }); } finally { this.py.FS.unlink(p); }
   }
 
+  /** Open a teacher's .hwpx or .hwp (converted). Returns { bytes (hwpx), outline, complete, converted }. */
+  openFile(bytes, name = "문서.hwpx") {
+    const p = `${ROOT}/out/_in_${Date.now()}.bin`;
+    this.py.FS.writeFile(p, bytes);
+    try {
+      const r = this.call("open_file", { path: p, name: `_open_${Date.now()}.hwpx` });
+      return { ...r, bytes: this._take(r.file), name };
+    } finally { this.py.FS.unlink(p); }
+  }
+
+  /** Apply edits to a teacher's file: changes {outline id: new text}, replace [{찾기, 바꿀글}]. */
+  editFile(bytes, { changes = {}, replace = [], name = "고친 문서.hwpx" } = {}) {
+    const p = `${ROOT}/out/_in_${Date.now()}.bin`;
+    this.py.FS.writeFile(p, bytes);
+    try {
+      const r = this.call("edit_file", { path: p, changes, replace, name: `_edit_${Date.now()}.hwpx` });
+      return { ...r, bytes: this._take(r.file), name };
+    } finally { this.py.FS.unlink(p); }
+  }
+
   /** Engine layout preview of .hwpx bytes: { pages: [html, ...], tier, badge }. Breaks are estimates. */
   previewPages(bytes, title = "문서") {
     const p = `${ROOT}/out/_pv_${Date.now()}.hwpx`;
