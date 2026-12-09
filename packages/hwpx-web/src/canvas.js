@@ -30,6 +30,7 @@ html,body{background:#ecece9}
 .dc-drop{margin:26px 0 0;border:1.5px dashed #9a9a96;padding:18px 16px;font-family:var(--sans);font-size:14.5px;color:#333;cursor:pointer;background:#fbfbf9}
 .dc-drop.over{border-color:var(--ink);background:#f1f1ec}
 .dc-drop b{display:block;font-family:var(--serif);font-size:16px;margin-bottom:4px;color:var(--ink)}
+.dc-text{width:100%;font:13px/1.5 ui-monospace,Menlo,monospace;border:1px solid var(--rule);padding:8px;background:#fff;resize:vertical}
 .dc-copy{max-width:794px;margin:0 auto 12px;padding:0 12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:var(--text-sm)}
 @media (max-width:820px){.dc-empty,.dc-wait{padding:36px 20px;margin:16px 8px}}
 `;
@@ -181,8 +182,23 @@ export async function mountDoc(DOC, { root = document.body } = {}) {
       const r = hwpx.openFile(f.bytes, `${stem(f.name)}.hwpx`);
       showPages(pages, hwpx.previewPages(r.bytes, f.name));
       const ask = `Canvas에 내 파일 "${f.name}"을 열었어. 아래는 그 글이야. 고칠 때는 DOC를 { kind: "고치기", 파일: ${JSON.stringify(f.name)}, 고쳐쓰기: { "[ ] 안의 번호": "새 글" }, 바꾸기: [{ 찾기: "…", 바꿀글: "…" }] } 로 써 줘.\n\n${r.outline}${r.complete ? "" : "\n…(글이 길어 앞부분만)"}`;
-      notes.append(h("div", { class: "dc-copy" }, h("button", { class: "hw-btn primary", type: "button", onclick: async () => { try { await navigator.clipboard.writeText(ask); toast("복사했어요. 채팅창에 붙여 넣고 고칠 내용을 말씀하세요"); } catch { prompt("아래 글을 복사해 채팅창에 붙여 넣으세요", ask); } } }, "글 복사"),
-        h("span", null, "‘글 복사’를 누르고 채팅창에 붙여 넣은 뒤, 고칠 내용을 말씀하세요.")));
+      // Gemini's Canvas frame has no clipboard-write permission and no modals, so the async clipboard
+      // API and prompt() both fail silently there. Copy from a real textarea (execCommand works on a
+      // click), and leave it on screen, selected, in case the copy is still refused.
+      const box = h("textarea", { class: "dc-text", readonly: "", rows: "6", "aria-label": "Gemini에게 붙여 넣을 글" });
+      box.value = ask;
+      const copy = async () => {
+        box.hidden = false;
+        box.focus();
+        box.select();
+        let ok = false;
+        try { ok = document.execCommand("copy"); } catch { ok = false; }
+        if (!ok) { try { await navigator.clipboard.writeText(ask); ok = true; } catch { ok = false; } }
+        toast(ok ? "복사했어요. 채팅창에 붙여 넣고 고칠 내용을 말씀하세요" : "아래 글이 선택되어 있어요. Ctrl+C(맥은 ⌘+C)로 복사해 채팅창에 붙여 넣으세요");
+      };
+      box.hidden = true;
+      notes.append(h("div", { class: "dc-copy" }, h("button", { class: "hw-btn primary", type: "button", onclick: copy }, "글 복사"),
+        h("span", null, "‘글 복사’를 누르고 채팅창에 붙여 넣은 뒤, 고칠 내용을 말씀하세요.")), h("div", { class: "dc-copy" }, box));
       if (r.converted) note("한글 97~2022(.hwp) 파일을 .hwpx로 바꿔 열었어요. 내려받는 파일은 .hwpx예요.", "info");
       actions.replaceChildren(h("button", { class: "hw-btn", type: "button", onclick: () => download(r.bytes, `${stem(f.name)}.hwpx`) }, ".hwpx로 내려받기"));
       ready(hwpx);
@@ -219,8 +235,8 @@ export async function mountDoc(DOC, { root = document.body } = {}) {
     const f = await loadFile();
     if (f && (!DOC.파일 || f.name === DOC.파일)) { run(f); return; }
     st.textContent = "";
-    pages.replaceChildren(h("div", { class: "dc-empty" }, h("div", null, h("h1", null, "고칠 파일을 다시 놓아 주세요"),
-      h("p", { class: "m" }, DOC.파일 ? `“${DOC.파일}”을(를) 아래에 놓으면 채팅에서 말한 대로 고쳐서 보여 드려요.` : "아래에 파일을 놓으면 채팅에서 말한 대로 고쳐서 보여 드려요."),
+    pages.replaceChildren(h("div", { class: "dc-empty" }, h("div", null, h("h1", null, "고칠 파일을 한 번 더 놓아 주세요"),
+      h("p", { class: "m" }, DOC.파일 ? `Gemini가 화면을 새로 만들 때마다 놓았던 파일이 비워져요. “${DOC.파일}”을(를) 아래에 놓으면 채팅에서 말한 대로 고쳐서 보여 드려요.` : "아래에 파일을 놓으면 채팅에서 말한 대로 고쳐서 보여 드려요."),
       dropZone("고칠 파일", async (nf) => { await saveFile(nf); run(nf); }))));
     return;
   }
