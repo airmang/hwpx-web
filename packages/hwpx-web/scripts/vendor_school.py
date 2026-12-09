@@ -16,11 +16,13 @@ SETS = [
     ("form/form_kit", "*"), ("form/kits", "*"),
     ("report/report_kit", "*"), ("report/kits/standard", "*"),
     ("exam/exam_kit", "*"), ("exam/kits/synthetic", "*"),
+    ("worksheet/worksheet", "*"), ("worksheet/kits/standard", "*"),
+    ("assessment/assessment", "*"), ("assessment/kits/standard", "*"),
 ]
 files = []
 for rel, _ in SETS:
     for f in sorted((src / rel).rglob("*")):
-        if f.is_file() and "__pycache__" not in f.parts and f.suffix not in (".pyc",):
+        if f.is_file() and "__pycache__" not in f.parts and f.suffix not in (".pyc",) and f.name != ".DS_Store":
             r = f.relative_to(src).as_posix()
             (dst / r).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(f, dst / r)
