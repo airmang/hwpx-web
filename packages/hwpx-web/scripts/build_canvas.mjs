@@ -22,9 +22,12 @@ let lib = order.map((f) => readFileSync(join(pkg, "src", f), "utf8")
 lib = lib.replace('new URL("../school/", import.meta.url).href', `"https://cdn.jsdelivr.net/gh/airmang/hwpx-school@${SCHOOL_COMMIT}/"`);
 const names = ["loadHwpx", "HwpxEngine", "HwpxError", "download", "askGemini", "GEMINI_MODEL", "VERSIONS", "SCHOOL_COMMIT", "ui", "mountDoc", "explain"];
 const inlineLib = `const __hwpx = (() => {\n${lib}\nreturn { ${names.join(", ")} };\n})();\n`;
-const IMPORT = /^import \{([^}]+)\} from "https:\/\/cdn\.jsdelivr\.net\/npm\/hwpx-web@[^"]+";$/m;
+const IMPORT = /^import \{([^}]+)\} from "https:\/\/cdn\.jsdelivr\.net\/(?:npm|gh)\/[^"]+";$/m;
 
-const html = readFileSync(join(appsDir, "start.html"), "utf8").replaceAll(/hwpx-web@[\d.]+(?:-[\w.]+)?\//g, `hwpx-web@${version}/`);
+// CANVAS_GH=<commit> points the page at the public GitHub tree via jsdelivr (before an npm release).
+const gh = process.env.CANVAS_GH;
+let html = readFileSync(join(appsDir, "start.html"), "utf8").replaceAll(/hwpx-web@[\d.]+(?:-[\w.]+)?\//g, `hwpx-web@${version}/`);
+if (gh) html = html.replace(`https://cdn.jsdelivr.net/npm/hwpx-web@${version}/src/`, `https://cdn.jsdelivr.net/gh/airmang/hwpx-web@${gh}/packages/hwpx-web/src/`);
 const inline = html.replace(IMPORT, (_, n) => `${inlineLib}const {${n}} = __hwpx;`);
 const prompt = readFileSync(join(appsDir, "start.prompt.md"), "utf8").replace("{{HTML}}", html);
 writeFileSync(join(out, "start.html"), html);
