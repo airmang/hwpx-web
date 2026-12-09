@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>시험지 조판</title></head>
+<body>
+<script type="module">
+import { loadHwpx, askGemini, download } from "https://cdn.jsdelivr.net/npm/hwpx-web@0.1.0/src/index.js";
+import { ui } from "https://cdn.jsdelivr.net/npm/hwpx-web@0.1.0/src/ui.js";
+const { h } = ui;
+const tick = () => new Promise((r) => setTimeout(r, 30));
+
+const A = ui.app({ title: "시험지 조판", subtitle: "문항을 쓰면 2단 시험지와 정답 표시본을 한글 문서로 만들어요", steps: ["시험 정보", "문항 쓰기", "확인·내려받기"] });
+
+let hwpx, sample = "", sampleBody = "";
+const year = new Date().getFullYear();
+
+// ---------- step 1: front matter
+const meta = {
+  학년도: ui.field({ label: "학년도", value: String(year) }),
+  학년: ui.field({ label: "학년", value: "1" }),
+  학기: ui.field({ label: "학기", value: "1" }),
+  차: ui.field({ label: "고사 차수", value: "1", hint: "1 = 1차(중간), 2 = 2차(기말)" }),
+  과목: ui.field({ label: "과목", placeholder: "예) 정보" }),
+  시행: ui.field({ label: "시행 일시", placeholder: "예) 4월 20일 (월) 2교시" }),
+  출제교사: ui.field({ label: "출제 교사", placeholder: "예) 김출제, 이검토" }),
+  만점: ui.field({ label: "만점", value: "100", hint: "배점 합이 만점과 같아야 해요" }),
+};
+A.page(0,
+  ui.card({ title: "시험 정보", desc: "시험지 머리말과 답안 안내에 들어갑니다." }, ui.grid(...Object.values(meta)),
+    ui.rowEnd(ui.button("다음", () => A.go(1), "primary"))),
+  ui.note("이 도구는 문항 내용과 배치까지 만듭니다. 최종 쪽 배치(단 넘김, 그림 크기)는 한/글에서 열어 확인하세요.", "info"));
+
+const front = () => `---\n양식: synthetic\n${Object.entries(meta).map(([k, f]) => `${k}: ${f.input.value.trim()}`).join("\n")}\n---\n\n`;
+
+// ---------- step 2: questions
+const brief = ui.field({ label: "출제 범위와 조건", kind: "textarea", placeholder: "예) 정보 2단원 '자료와 정보'. 5지선다 10문항, 각 10점. 쉬움 3, 보통 5, 어려움 2. 〈보기〉형 2문항, 표 자료 1문항 포함." });
+const editor = ui.field({ label: "문항 원고", kind: "code", hint: "## 번호. [배점] → 발문 → ①~⑤ 선택지, 정답 앞에 * 표시. 〈보기〉는 :::보기 … ::: 로 감쌉니다." });
+const lintBox = h("div");
+A.page(1,
+  ui.card({ title: "Gemini에게 문항 초안 맡기기", desc: "Gemini가 아래 원고 형식으로 문항을 씁니다. 반드시 검토하고 고쳐 주세요." }, brief,
+    ui.row(ui.button("예시 원고 넣기", useSample, "ghost"), ui.spacer(), ui.button("Gemini로 문항 쓰기", write, "primary"))),
+  ui.card({ title: "원고" }, editor, lintBox,
+    ui.row(ui.button("← 이전", () => A.go(0), "ghost"), ui.spacer(), ui.button("형식 검사", check), ui.button("시험지 만들기", build, "primary"))));
+
+function useSample() {
+  for (const line of (sample.match(/^---\n([\s\S]*?)\n---/)?.[1] || "").split("\n")) {
+    const [k, ...v] = line.split(":");
+    if (meta[k.trim()]) meta[k.trim()].input.value = v.join(":").trim();
+  }
+  editor.input.value = sampleBody;
+  check();
+  ui.toast("예시 원고와 시험 정보를 넣었어요");
+}
+
+async function write() {
+  if (!brief.input.value.trim()) return ui.toast("출제 범위와 조건을 적어 주세요");
+  const md = await askGemini(
+    `과목: ${meta.과목.input.value} / ${meta.학년.input.value}학년 / 만점 ${meta.만점.input.value}점\n조건: ${brief.input.value}\n\n아래 형식 예시와 똑같은 문법으로 문항 원고만 써라(--- 머리말은 쓰지 말 것). 배점 합계는 만점과 같아야 한다.\n\n형식 예시:\n${sampleBody}`,
+    { system: "너는 한국 중·고등학교 지필평가 출제를 돕는 교사다. 교육과정 성취기준에 맞고 정답이 하나뿐인 5지선다 문항을 쓴다. 형식: '## 번호. [배점점]' 제목 줄, 발문, 필요하면 :::보기 또는 :::자료 블록, 그리고 ①~⑤ 선택지를 한 줄씩 쓰고 정답 선택지 앞에만 *를 붙인다. 부정 발문은 __밑줄__로 강조한다. 마크다운 코드 블록 없이 원고만 답한다." });
+  editor.input.value = md.replace(/^```\w*\n?|```\s*$/g, "").replace(/^---[\s\S]*?---\s*/, "").trim() + "\n";
+  check();
+  ui.toast("초안을 넣었어요. 정답과 배점을 꼭 확인하세요");
+}
+
+function check() {
+  const found = hwpx.lintExam(front() + editor.input.value);
+  const errs = found.filter((v) => v.level === "error");
+  lintBox.replaceChildren(found.length ? ui.issues(found) : ui.note("형식에 문제가 없어요", "ok"));
+  return errs.length === 0;
+}
+
+// ---------- step 3
+const result = h("div");
+A.page(2, result);
+async function build() {
+  if (!check()) return ui.toast("빨간 오류를 먼저 고쳐 주세요", "bad");
+  await tick();
+  const stem = `${meta.학년도.input.value}_${meta.학년.input.value}학년_${meta.과목.input.value || "시험"}`.replace(/\s+/g, "");
+  const r = hwpx.composeExam(front() + editor.input.value, { stem });
+  if (!r.ok) { lintBox.replaceChildren(ui.issues((r.lint || []).map((v) => ({ level: "error", ...v })))); throw new Error("원고 형식을 확인해 주세요"); }
+  const marks = Object.entries(r.answers || {}).sort((a, b) => +a[0] - +b[0]);
+  const findings = Object.values(r.findings || {}).flat();
+  const same = marks.every(([n, m]) => r.expected?.[n] === m);
+  result.replaceChildren(
+    ui.card({ title: `시험지 ${r.questions}문항이 준비됐어요`, desc: "한/글에서 열어 단 넘김과 쪽 수를 확인한 뒤 인쇄하세요." },
+      ...Object.entries(r.files).map(([label, f]) => ui.fileCard({ name: f.name, bytes: f.bytes, meta: label === "정답표시본" ? "정답에 표시한 검토용" : "학생 배부용" }, download, label !== "정답표시본")),
+      findings.length ? ui.issues(findings.map((m) => ({ level: "warn", message: m }))) : ui.note("조판 검사를 통과했어요", "ok")),
+    ui.card({ title: "정답표", desc: same ? "원고의 * 표시와 정답표시본이 일치해요." : "원고와 정답표시본이 다른 문항이 있어요." },
+      ui.table([Object.fromEntries(marks.map(([n, m]) => [`${n}번`, m]))], { big: true })),
+    ui.row(ui.button("← 원고 고치기", () => A.go(1), "ghost")));
+  A.go(2);
+}
+
+try {
+  hwpx = await loadHwpx({ features: ["exam"], onProgress: A.progress });
+  sample = hwpx.examSample();
+  sampleBody = sample.replace(/^---[\s\S]*?---\s*/, "");
+  A.ready(hwpx.info);
+} catch (e) { console.error(e); A.fail(e); }
+</script>
+</body>
+</html>

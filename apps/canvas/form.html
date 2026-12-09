@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>가정통신문·양식 채우기</title></head>
+<body>
+<script type="module">
+import { loadHwpx, askGemini, download } from "https://cdn.jsdelivr.net/npm/hwpx-web@0.1.0/src/index.js";
+import { ui } from "https://cdn.jsdelivr.net/npm/hwpx-web@0.1.0/src/ui.js";
+const { h } = ui;
+
+// Long-text slots get a textarea; school info is remembered on this device.
+const LONG = new Set(["본문", "핵심안내", "인사말", "회신내용", "회신안내", "교육목표"]);
+const SCHOOL_KEYS = ["학교명", "학교영문명", "주소", "전화", "누리집", "교육목표", "학교장", "담당부서"];
+const LABEL = { 학교장: "학교장 표기", 핵심안내: "핵심 안내(요약 상자)", 회신제목: "회신서 제목" };
+const store = { get() { try { return JSON.parse(localStorage.getItem("hwpx-web.school") || "{}"); } catch { return {}; } },
+  set(v) { try { localStorage.setItem("hwpx-web.school", JSON.stringify(v)); } catch { /* storage blocked */ } } };
+const spaced = (name) => `${[...name.replace(/\s+/g, "")].join(" ")} 장`;
+const today = () => { const d = new Date(); return `${d.getFullYear()}. ${d.getMonth() + 1}. ${d.getDate()}.`; };
+const tick = () => new Promise((r) => setTimeout(r, 30));
+
+const A = ui.app({ title: "가정통신문·양식 채우기", subtitle: "학교 서식에 내용만 채워 한글 문서(.hwpx)로 받아요", steps: ["양식 고르기", "내용 쓰기", "확인·내려받기"] });
+
+let hwpx, kits, kit, form, inputs = {}, touchedPrincipal = false;
+
+// ---------- step 1
+const kitChips = h("div"), formChips = h("div"), about = h("div");
+A.page(0,
+  ui.card({ title: "어떤 문서를 만들까요?", desc: "학교에서 자주 쓰는 서식이에요. 고른 서식의 칸에 내용을 채웁니다." }, kitChips, about),
+  ui.card({ title: "서식", desc: "같은 묶음 안의 세부 서식을 고르세요." }, formChips,
+    ui.rowEnd(ui.button("다음", () => { drawFields(); A.go(1); }, "primary"))));
+
+function drawKits() {
+  const ids = Object.keys(kits);
+  kit = kit || ids[0];
+  kitChips.replaceChildren(ui.chips(ids.map((id) => ({ value: id, label: id })), kit, (v) => { kit = v; form = null; drawKits(); }));
+  about.replaceChildren(ui.note(kits[kit].about, "info"));
+  const forms = Object.keys(kits[kit].forms);
+  form = form && forms.includes(form) ? form : forms[0];
+  formChips.replaceChildren(ui.chips(forms.map((f) => ({ value: f, label: f.replaceAll("_", " · ") })), form, (v) => { form = v; }));
+}
+
+// ---------- step 2
+const aiBrief = ui.field({ label: "어떤 안내인가요?", kind: "textarea", placeholder: "예) 12월 19일 2학년 현장체험학습(국립과천과학관) 안내. 준비물, 귀가 시간, 참가 동의서 회신 받기", hint: "적어 주면 Gemini가 제목·인사말·본문을 초안으로 채워요. 채운 뒤 고치면 됩니다." });
+const fieldsBox = h("div", { class: "hw-grid" });
+A.page(1,
+  ui.card({ title: "Gemini에게 초안 맡기기", desc: "선택 사항이에요. 아래 칸에 직접 써도 됩니다." }, aiBrief,
+    ui.rowEnd(ui.button("Gemini로 초안 쓰기", draft, "primary"))),
+  ui.card({ title: "칸 채우기", desc: "학교 정보는 이 기기에 기억해 두었다가 다음에 자동으로 넣어요." }, fieldsBox,
+    ui.row(ui.button("← 이전", () => A.go(0), "ghost"), ui.spacer(), ui.button("문서 만들기", build, "primary"))));
+
+function drawFields() {
+  const spec = kits[kit].forms[form];
+  const saved = store.get();
+  inputs = {};
+  touchedPrincipal = false;
+  const order = [...spec.fields].sort((a, b) => (SCHOOL_KEYS.includes(b) - SCHOOL_KEYS.includes(a)) || (LONG.has(a) - LONG.has(b)));
+  fieldsBox.replaceChildren(...order.map((name) => {
+    let value = saved[name] ?? spec.defaults[name] ?? "";
+    if (name === "작성일" && /○/.test(value)) value = today();
+    const f = ui.field({ label: LABEL[name] || name, value, kind: LONG.has(name) ? "textarea" : "text",
+      hint: name === "학교장" ? "학교명을 바꾸면 자동으로 맞춰져요" : /^□|^\s+$/.test(spec.defaults[name] || "") ? "표시 칸이면 ■ 또는 V를 넣으세요" : "" });
+    inputs[name] = f.input;
+    if (name === "학교장") f.input.addEventListener("input", () => { touchedPrincipal = true; });
+    if (name === "학교명") f.input.addEventListener("input", () => { if (inputs.학교장 && !touchedPrincipal && f.input.value.trim()) inputs.학교장.value = spaced(f.input.value); });
+    return f;
+  }));
+  if (inputs.학교장 && inputs.학교명 && !saved.학교장 && !/○/.test(inputs.학교명.value)) inputs.학교장.value = spaced(inputs.학교명.value);
+}
+
+async function draft() {
+  const brief = aiBrief.input.value.trim();
+  if (!brief) return ui.toast("어떤 안내인지 한두 줄 적어 주세요");
+  const fields = Object.keys(inputs).filter((n) => !SCHOOL_KEYS.includes(n) && n !== "작성일");
+  const props = Object.fromEntries(fields.map((n) => [n, { type: "STRING" }]));
+  const known = Object.fromEntries(Object.entries(inputs).map(([k, el]) => [k, el.value]));
+  const out = await askGemini(
+    `서식: ${kit} / ${form}\n요청: ${brief}\n현재 값(참고): ${JSON.stringify(known)}\n\n채울 칸: ${fields.join(", ")}`,
+    { system: "너는 한국 초·중·고 교사를 돕는 행정 문서 작성 도우미다. 학교 공문체로, 학부모가 읽기 쉽게 정중하고 간결하게 쓴다. 본문은 문단 사이를 빈 줄로 나눈다. 모르는 사실(날짜, 장소, 금액)은 지어내지 말고 '○○'로 남긴다. 각 칸에 들어갈 텍스트만 JSON으로 답한다.",
+      schema: { type: "OBJECT", properties: props } });
+  let n = 0;
+  for (const [k, v] of Object.entries(out || {})) if (inputs[k] && typeof v === "string" && v.trim()) { inputs[k].value = v.trim(); n++; }
+  ui.toast(`${n}개 칸을 채웠어요. 읽어 보고 다듬어 주세요`);
+}
+
+// ---------- step 3
+const result = h("div");
+A.page(2, result);
+
+async function build() {
+  const values = Object.fromEntries(Object.entries(inputs).map(([k, el]) => [k, el.value]));
+  store.set(Object.fromEntries(SCHOOL_KEYS.filter((k) => k in values && values[k] && !/○/.test(values[k])).map((k) => [k, values[k]])));
+  await tick();
+  const name = `${(values.제목 || form).replace(/[\\/:*?"<>|]/g, "").trim() || form}.hwpx`;
+  const r = hwpx.fillForm({ kit, form, values, name });
+  if (!r.ok) throw new Error("문서를 만들지 못했어요");
+  const text = hwpx.readText(r.bytes, 6000);
+  const blank = (r.blank || []).filter(Boolean);
+  result.replaceChildren(
+    ui.card({ title: "문서가 준비됐어요", desc: "한/글에서 열어 마지막으로 확인한 뒤 결재에 올리세요." },
+      ui.fileCard({ name, bytes: r.bytes, meta: r.valid ? "구조 검사 통과" : "구조 검사 확인 필요" }, download),
+      blank.length ? ui.note(`비워 둔 칸: ${blank.join(", ")}`, "warn") : ui.note(`${(r.filled || []).length}개 칸을 모두 채웠어요`, "ok")),
+    ui.section({ title: "미리 보기", desc: "글자만 뽑아 보여 줘요. 실제 모양은 한/글에서 확인하세요." }, ui.paper(text.text || "")),
+    ui.row(ui.button("← 내용 고치기", () => A.go(1), "ghost"), ui.spacer(), ui.button("다른 문서 만들기", () => A.go(0))));
+  A.go(2);
+}
+
+try {
+  hwpx = await loadHwpx({ features: ["form"], onProgress: A.progress });
+  kits = hwpx.formKits();
+  drawKits();
+  A.ready(hwpx.info);
+} catch (e) { console.error(e); A.fail(e); }
+</script>
+</body>
+</html>

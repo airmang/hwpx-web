@@ -1,0 +1,199 @@
+# SPDX-License-Identifier: Apache-2.0
+"""hwpx-web bridge: the only Python the browser calls.
+
+Runs unchanged in CPython (tests) and Pyodide (browser). Every public function takes and returns
+JSON-friendly values; document bytes go through files under OUT (the JS side reads them back).
+"""
+from __future__ import annotations
+
+import json
+import os
+import sys
+import types
+from pathlib import Path
+
+SCHOOL = Path(os.environ.get("HWPX_WEB_SCHOOL", "/hwpx-web/school"))
+OUT = Path(os.environ.get("HWPX_WEB_OUT", "/hwpx-web/out"))
+
+
+def _setup() -> None:
+    OUT.mkdir(parents=True, exist_ok=True)
+    for sub in ("form", "report", "exam"):
+        p = str(SCHOOL / sub)
+        if p not in sys.path:
+            sys.path.insert(0, p)
+    # exam_kit imports pymupdf at module level for reading Hancom render PDFs. The browser never
+    # renders, so a placeholder module keeps the import working; any real use raises clearly.
+    if "pymupdf" not in sys.modules:
+        try:
+            import pymupdf  # noqa: F401
+        except ImportError:
+            stub = types.ModuleType("pymupdf")
+
+            def _unavailable(*_a, **_k):
+                raise RuntimeError("pymupdf is not available in the browser (Hancom render step)")
+
+            stub.open = _unavailable
+            stub.Rect = _unavailable
+            sys.modules["pymupdf"] = stub
+
+
+_setup()
+
+
+def _out(name: str) -> str:
+    return str(OUT / name)
+
+
+def versions() -> dict:
+    from importlib.metadata import version
+
+    out = {"python": sys.version.split()[0]}
+    for dist in ("python-hwpx", "python-hwpx-automation", "lxml"):
+        try:
+            out[dist] = version(dist)
+        except Exception:  # noqa: BLE001
+            out[dist] = None
+    return out
+
+
+# ---------------------------------------------------------------- generic documents
+
+
+def new_document(title: str, paragraphs: list[str], name: str = "문서.hwpx") -> dict:
+    from hwpx import HwpxDocument
+
+    d = HwpxDocument.new()
+    if title:
+        d.add_heading(title, 1)
+    for p in paragraphs:
+        d.add_paragraph(str(p))
+    path = _out(name)
+    d.save(path)
+    return {"ok": True, "file": path, "valid": HwpxDocument.open(path).validate().ok}
+
+
+def read_text(path: str, limit: int = 20000) -> dict:
+    from hwpx import HwpxDocument
+
+    d = HwpxDocument.open(path)
+    text = d.text.plain()
+    return {"text": text[:limit], "chars": len(text), "valid": d.validate().ok}
+
+
+# ---------------------------------------------------------------- forms (hwpx-school form_kit)
+
+
+def form_kits() -> dict:
+    """Kits that ship a sample form (usable without the school's own form)."""
+    import form_kit
+
+    out = {}
+    for kit_dir in sorted((SCHOOL / "form" / "kits").iterdir()):
+        kj = kit_dir / "kit.json"
+        if not kj.exists():
+            continue
+        kit = form_kit.load_kit(kit_dir)
+        forms = {}
+        for name, spec in (kit.get("서식") or {}).items():
+            if spec.get("파일") and (kit_dir / spec["파일"]).exists():
+                forms[name] = {"fields": list((spec.get("기본값") or {}).keys()), "defaults": spec.get("기본값") or {}}
+        if forms:
+            out[kit_dir.name] = {"name": kit.get("이름", kit_dir.name), "about": kit.get("설명", ""), "forms": forms}
+    return out
+
+
+def fill_form(kit: str, form: str, values: dict, name: str = "양식.hwpx") -> dict:
+    import form_kit
+    from hwpx import HwpxDocument
+
+    path = _out(name)
+    r = form_kit.fill({"서식": form, "값": values}, SCHOOL / "form" / "kits" / kit, path)
+    ok = bool(r.get("ok")) and os.path.exists(path)
+    return {"ok": ok, "file": path if ok else None, "filled": r.get("채움", []), "blank": r.get("빈칸", []),
+            "notes": {k: v for k, v in r.items() if k not in ("ok", "채움", "빈칸")},
+            "valid": HwpxDocument.open(path).validate().ok if ok else False}
+
+
+# ---------------------------------------------------------------- reports (hwpx-school report_kit)
+
+
+def report_roles() -> dict:
+    import report_kit
+
+    return report_kit.roles(SCHOOL / "report" / "kits" / "standard")
+
+
+def make_report(plan: dict, name: str = "보고서.hwpx") -> dict:
+    import report_kit
+    from hwpx import HwpxDocument
+
+    kit = SCHOOL / "report" / "kits" / "standard"
+    path = _out(name)
+    r = report_kit.make(plan, kit, path, base_dir=kit)
+    ok = bool(r.get("ok")) and os.path.exists(path)
+    return {"ok": ok, "file": path if ok else None, "warnings": r.get("warnings", []), "errors": r.get("errors", []),
+            "valid": HwpxDocument.open(path).validate().ok if ok else False}
+
+
+# ---------------------------------------------------------------- exams (hwpx-school exam_kit)
+
+
+def exam_sample() -> str:
+    return (SCHOOL / "exam" / "samples" / "합성서식_6문항.md").read_text(encoding="utf-8")
+
+
+def lint_exam(md: str) -> list[dict]:
+    from exam_kit.lint import lint
+
+    return [{"level": v.level, "code": v.code, "line": v.line_no, "message": v.msg} for v in lint(md, draft=False)]
+
+
+def compose_exam(md: str, stem: str = "시험지") -> dict:
+    from hwpx import HwpxDocument
+    from exam_kit.compose import compose
+    from exam_kit.kit import load_kit
+    from exam_kit.lint import errors, lint
+    from exam_kit.prepare import finalize_form, prepare_document
+    from exam_kit.scan import scan_markdown
+    from exam_kit.slots import fill_slots
+    from exam_kit.verify import extract_answers, question_heads, verify_document
+
+    kit_dir = SCHOOL / "exam" / "kits" / "synthetic"
+    form = kit_dir / "synthetic_form.hwpx"
+    problems = [{"code": v.code, "line": v.line_no, "message": v.msg} for v in errors(lint(md))]
+    if problems:
+        return {"ok": False, "lint": problems}
+    kit = load_kit(kit_dir)
+    s = scan_markdown(md, kit.front_matter)
+    total = float(getattr(s.front, "만점", 0) or 0) or sum(float(q.points or 0) for q in s.questions)
+    expected = {str(q.number): c.mark for q in s.questions for c in q.choices if c.correct}
+    out = {"ok": True, "questions": len(s.questions), "expected": expected, "files": {}, "findings": {}}
+    for label, answer_key in (("문항지", False), ("정답표시본", True)):
+        doc, prep = prepare_document(form, kit)
+        fill_slots(doc, kit, s.front, question_count=len(s.questions), total_points=total)
+        prep = prep.refresh(doc)
+        compose(doc, s, kit, answer_key=answer_key, image_root=OUT)
+        finalize_form(doc, kit, prep)
+        path = _out(f"{stem}_{label}.hwpx")
+        doc.save(path)
+        back = HwpxDocument.open(path)
+        out["files"][label] = path
+        out["findings"][label] = [str(f) for f in verify_document(back, kit, expect_answers=expected if answer_key else None, answer_key=answer_key, draft=False)]
+        if answer_key:
+            out["answers"] = extract_answers(back)
+        out["heads"] = len(question_heads(back))
+    return out
+
+
+def call(fn: str, args_json: str) -> str:
+    """Single entry point for JS: call(fn, json) -> json."""
+    try:
+        args = json.loads(args_json) if args_json else {}
+        result = globals()[fn](**args)
+        return json.dumps({"ok": True, "result": result}, ensure_ascii=False, default=str)
+    except Exception as e:  # noqa: BLE001
+        import traceback
+
+        return json.dumps({"ok": False, "error": f"{type(e).__name__}: {e}",
+                           "trace": traceback.format_exc()[-2000:]}, ensure_ascii=False)
