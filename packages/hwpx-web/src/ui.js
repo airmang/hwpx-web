@@ -60,6 +60,7 @@ html,body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--sa
 .hw-spacer{flex:1}
 .hw-btn{font:inherit;font-weight:600;padding:9px 18px;border:1px solid var(--ink);background:var(--paper);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;gap:8px;
   transition:background-color .14s var(--ease),color .14s var(--ease)}
+a.hw-btn{text-decoration:none}
 .hw-btn:hover{background:var(--band)}
 .hw-btn:focus-visible,.hw-seg button:focus-visible,.hw-steps li:focus-visible{outline:2px solid var(--seal);outline-offset:2px}
 .hw-btn.primary{background:var(--ink);color:#fff}
