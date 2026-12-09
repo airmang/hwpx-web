@@ -78,7 +78,7 @@ markdown은 반드시 이 머리말로 시작한다:
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>학교 문서</title></head>
 <body>
 <script type="module">
-import { mountDoc } from "https://cdn.jsdelivr.net/gh/airmang/hwpx-web@0bc301e7ab98d33ad11efdcba63046f571c785e1/packages/hwpx-web/src/canvas.js";
+import { mountDoc } from "https://cdn.jsdelivr.net/gh/airmang/hwpx-web@c465e2fa89d1bd0cf934caa10ae31449c7a5c1dd/packages/hwpx-web/src/canvas.js";
 
 // ▼ 문서 내용: 대화에 맞춰 이 DOC 값만 고칩니다.
 const DOC = null;
