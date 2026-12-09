@@ -13,7 +13,7 @@ npx hwpx-web-assets public/hwpx --features markdown   # Markdown 기능 포함 (
 ```
 public/hwpx/
   pyodide/   pyodide.mjs, pyodide.asm.*, python_stdlib.zip, pyodide-lock.json, micropip·lxml(·pydantic) 휠
-  wheels/    python_hwpx-7.3.1-py3-none-any.whl (· python_hwpx_automation-8.3.0)
+  wheels/    python_hwpx-7.3.1-py3-none-any.whl (· python_hwpx_automation-8.3.1)
   hwpx-web-assets.json   고정 판과 파일 목록
 ```
 
