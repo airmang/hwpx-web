@@ -96,9 +96,12 @@
   .prompt-foot { border-top: 1px solid var(--rule); padding: 8px 14px; font-size: 14px; color: var(--sub); display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 
   /* ── 사용 순서 ── */
+  .part { font-size: 18px; margin: 22px 0 6px; padding-left: 10px; border-left: 3px solid var(--ink); }
+  #steps > .part:first-of-type { margin-top: 0; }
+  .part-note { margin: 0 0 12px; color: var(--sub); font-size: 15px; }
   ol.steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, 1fr); border-top: 2px solid var(--rule); border-left: 1px solid var(--rule); }
   ol.steps > li { border-right: 1px solid var(--rule); border-bottom: 1px solid var(--rule); padding: 16px 16px 18px; }
-  ol.steps > li:nth-child(n+3) { border-bottom-width: 2px; }
+  ol.steps > li { border-bottom-width: 2px; }
   .step-no { display: inline-block; font-family: var(--serif); font-weight: 700; border: 1px solid var(--rule); width: 28px; height: 28px; line-height: 26px; text-align: center; margin-right: 8px; }
   .steps h3 { display: inline; font-size: 18px; }
   .steps p { margin: 10px 0 0; }
@@ -157,7 +160,7 @@
     .prompt-head .spacer { display: none; }
     button.copy { width: 100%; padding: 15px; }
     ol.steps { grid-template-columns: 1fr; }
-    ol.steps > li:nth-child(n+3) { border-bottom-width: 1px; }
+    ol.steps > li:not(:last-child) { border-bottom-width: 1px; }
     ol.steps > li:last-child { border-bottom-width: 2px; }
   }
   @media print {
@@ -182,7 +185,7 @@
   <!-- Ⅰ. 시작 프롬프트 -->
   <section id="prompt" aria-labelledby="h-prompt">
     <div class="band"><span class="no">Ⅰ</span><h2 id="h-prompt">시작 프롬프트</h2></div>
-    <p style="margin:0 0 14px">아래 단추를 눌러 복사한 뒤, Gemini 채팅창에 그대로 붙여 넣습니다. 이 글이 Gemini에게 학교 문서 도우미 역할과 문서 서식을 알려 줍니다.</p>
+    <p style="margin:0 0 14px">이 글이 Gemini에게 학교 문서 도우미 역할과 문서 서식을 알려 줍니다. 아래 단추로 복사해 Gemini 노트북의 요청 사항에 한 번 넣어 두세요(Ⅱ장 1~2단계).</p>
     <div class="prompt-box">
       <div class="prompt-head">
         <span class="label">시작 프롬프트</span>
@@ -357,29 +360,42 @@ mountDoc(DOC);
   <!-- Ⅱ. 사용 순서 -->
   <section id="steps" aria-labelledby="h-steps">
     <div class="band"><span class="no">Ⅱ</span><h2 id="h-steps">사용 순서</h2></div>
+    <h3 class="part">처음 한 번: 노트북 준비</h3>
+    <p class="part-note">Gemini 노트북의 요청 사항에 시작 프롬프트를 넣어 두면, 그 노트북의 새 채팅은 모두 학교 문서 도우미로 시작합니다. 학교 계정은 노트북 공유가 꺼져 있어 선생님마다 한 번씩 만듭니다.</p>
     <ol class="steps">
       <li>
-        <span class="step-no">1</span><h3>학교 계정으로 Gemini 열고 Canvas 고르기</h3>
-        <p><a href="https://gemini.google.com/app" target="_blank" rel="noopener">gemini.google.com</a>에 학교 Google 계정(Workspace for Education)으로 로그인합니다. 입력창의 도구 메뉴에서 <b>도구 더보기 → Canvas</b>를 고릅니다.</p>
+        <span class="step-no">1</span><h3>노트북 만들기</h3>
+        <p><a href="https://gemini.google.com/app" target="_blank" rel="noopener">gemini.google.com</a>에 학교 Google 계정(Workspace for Education)으로 로그인합니다. 왼쪽 메뉴에서 <b>노트북 → 새 노트북</b>을 누르고 이름(예: 학교 문서)을 붙입니다.</p>
+        <!-- SHOT:notebook1 -->
+        <div class="shot"><span>화면 · 새 노트북 만들기</span></div>
+      </li>
+      <li>
+        <span class="step-no">2</span><h3>요청 사항에 프롬프트 넣기</h3>
+        <p>노트북의 <b>⋮ → 노트북 설정 → 요청 사항</b>을 열고, Ⅰ장에서 복사한 시작 프롬프트를 통째로 붙여 넣은 뒤 저장합니다. “저장 중”이 사라질 때까지 몇 초 기다리세요. 그 전에 새로고침하면 저장되지 않습니다.</p>
+        <!-- SHOT:notebook2 -->
+        <div class="shot"><span>화면 · 노트북 설정의 요청 사항</span></div>
+      </li>
+    </ol>
+    <h3 class="part">문서를 만들 때마다</h3>
+    <ol class="steps" start="3">
+      <li>
+        <span class="step-no">3</span><h3>노트북에서 새 채팅, Canvas 켜기</h3>
+        <p>그 노트북 안에서 새 채팅을 엽니다. 입력창의 도구 메뉴를 아래로 내려 <b>도구 더보기 → Canvas</b>를 고릅니다. 메뉴 아래쪽에 반쯤 가려져 있습니다.</p>
         <figure class="shot"><a href="img/step1.png" target="_blank" rel="noopener" title="크게 보기"><img src="img/step1.png" width="1212" height="645" loading="lazy" alt="Gemini 입력창의 도구 메뉴에서 도구 더보기를 펼쳐 Canvas를 고르는 화면"></a></figure>
       </li>
       <li>
-        <span class="step-no">2</span><h3>시작 프롬프트 붙여 넣기</h3>
-        <p>복사한 시작 프롬프트를 입력창에 붙여 넣고 보냅니다. 빈 A4 용지가 열리고 “어떤 문서를 만들까요?”라고 묻습니다.</p>
-        <p>처음 붙여 넣었을 때 “오류가 발생한 것 같습니다”가 뜨면 답변 아래 <b>다시 생성</b>을 누르세요. 대부분 그다음에 Canvas가 열립니다.</p>
-        <figure class="shot"><a href="img/step2.png" target="_blank" rel="noopener" title="크게 보기"><img src="img/step2.png" width="1152" height="752" loading="lazy" alt="시작 프롬프트를 보낸 뒤 Canvas에 열린 빈 용지와 어떤 문서를 만들까요라는 질문"></a></figure>
-      </li>
-      <li>
-        <span class="step-no">3</span><h3>말로 문서 만들기</h3>
-        <p>만들 문서를 채팅으로 말합니다. 용지에 미리보기가 채워지면 고칠 점을 이어서 말합니다. 모르는 칸은 ○○로 남겨 두고 채팅으로 되묻습니다.</p>
+        <span class="step-no">4</span><h3>말로 만들고 내려받기</h3>
+        <p>“12월 19일 2학년 현장체험학습 가정통신문 써 줘”처럼 한 문장으로 말합니다. 용지에 미리보기가 채워지면 고칠 점을 이어서 말하고, <b>내려받기</b>로 .hwpx 파일을 받아 한/글에서 확인합니다.</p>
         <figure class="shot"><a href="img/step3.png" target="_blank" rel="noopener" title="크게 보기"><img src="img/step3.png" width="1260" height="788" loading="lazy" alt="채팅으로 요청한 가정통신문이 Canvas 용지에 미리보기로 채워진 화면, 오른쪽 위에 내려받기 단추"></a></figure>
       </li>
-      <li>
-        <span class="step-no">4</span><h3>내려받아 한/글에서 확인</h3>
-        <p>용지 위 <b>내려받기</b> 단추를 누르면 .hwpx 파일이 내 컴퓨터에 저장됩니다. 한/글에서 열어 마지막으로 확인하고 결재·발송합니다.</p>
-        <figure class="shot"><a href="img/step4.png" target="_blank" rel="noopener" title="크게 보기"><img src="img/step4.png" width="910" height="800" loading="lazy" alt="내려받은 가정통신문 파일을 한/글에서 연 모습"></a></figure>
-      </li>
     </ol>
+    <div class="notice" id="no-notebook">
+      <strong>노트북 없이 쓰려면</strong>
+      <ul class="dash">
+        <li>새 채팅에서 Canvas를 켜고, 시작 프롬프트를 채팅창에 붙여 넣어 보냅니다. 빈 A4 용지가 열리면 만들 문서를 말합니다. 이 방법은 채팅마다 프롬프트를 다시 붙여 넣어야 합니다.</li>
+        <li>붙여 넣었을 때 “오류가 발생한 것 같습니다”가 뜨면 답변 아래 <b>다시 생성</b>을 누르세요. 대부분 그다음에 Canvas가 열립니다.</li>
+      </ul>
+    </div>
   </section>
 
   <!-- Ⅲ. 만들 수 있는 문서 -->
