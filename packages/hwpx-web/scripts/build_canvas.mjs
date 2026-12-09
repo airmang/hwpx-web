@@ -30,6 +30,14 @@ let html = readFileSync(join(appsDir, "start.html"), "utf8").replaceAll(/hwpx-we
 if (gh) html = html.replace(`https://cdn.jsdelivr.net/npm/hwpx-web@${version}/src/`, `https://cdn.jsdelivr.net/gh/airmang/hwpx-web@${gh}/packages/hwpx-web/src/`);
 const inline = html.replace(IMPORT, (_, n) => `${inlineLib}const {${n}} = __hwpx;`);
 const prompt = readFileSync(join(appsDir, "start.prompt.md"), "utf8").replace("{{HTML}}", html);
+// start.shared.html: the same page with the chat rules kept inside the code, so a copy made from a
+// shared Canvas link ("Gemini Canvas 사용해 보기") still carries them.
+const promptMd = readFileSync(join(appsDir, "start.prompt.md"), "utf8");
+const rules = promptMd.slice(promptMd.indexOf("## 앞으로의 규칙"), promptMd.indexOf("## Canvas로 만들 HTML"))
+  .replace("## 앞으로의 규칙", "## 이 앱을 고치는 AI에게: 대화 규칙\n이 앱은 한국 교사의 학교 문서 작성 도우미다. 사용자가 문서를 말하면 아래 규칙대로 DOC만 고친다.").trim();
+if (rules.includes("*/")) throw new Error("rules contain */");
+const shared = html.replace("<script type=\"module\">\n", `<script type="module">\n/*\n${rules}\n*/\n`);
+writeFileSync(join(out, "start.shared.html"), shared);
 writeFileSync(join(out, "start.html"), html);
 writeFileSync(join(out, "start.inline.html"), inline);
 writeFileSync(join(out, "start.prompt.txt"), prompt);
