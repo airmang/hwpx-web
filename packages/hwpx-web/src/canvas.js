@@ -2,9 +2,16 @@
 // hwpx-web/canvas: the whole Gemini Canvas app is one call, mountDoc(DOC).
 // The teacher shapes the document by chatting with Gemini; Gemini only rewrites the DOC object.
 // This screen shows the document as paper and offers the .hwpx download. No menus, no forms.
-import { loadHwpx, download } from "./engine.js";
+import { loadHwpx } from "./engine.js";
 import { VERSIONS } from "./versions.js";
 import { h, injectStyles, toast } from "./ui.js";
+
+// A real <a download> link, made when the file is ready. Inside Gemini Canvas a script-made click
+// was sometimes ignored on the first press; a native link the teacher clicks is the browser's own path.
+function saveLink(bytes, name, label, cls = "") {
+  const href = URL.createObjectURL(new Blob([bytes], { type: "application/vnd.hancom.hwpx" }));
+  return h("a", { class: `hw-btn ${cls}`.trim(), href, download: name }, label);
+}
 
 const DOC_CSS = `
 html,body{background:#ecece9}
@@ -269,7 +276,7 @@ export async function mountDoc(DOC, { root = document.body } = {}) {
       notes.append(h("div", { class: "dc-copy" }, h("button", { class: "hw-btn primary", type: "button", onclick: copy }, "글 복사"),
         h("span", null, "‘글 복사’를 누르고 채팅창에 붙여 넣은 뒤, 고칠 내용을 말씀하세요.")), h("div", { class: "dc-copy" }, box));
       if (r.converted) note("한글 97~2022(.hwp) 파일을 .hwpx로 바꿔 열었어요. 내려받는 파일은 .hwpx예요.", "info");
-      actions.replaceChildren(h("button", { class: "hw-btn", type: "button", onclick: () => download(r.bytes, `${stem(f.name)}.hwpx`) }, ".hwpx로 내려받기"));
+      actions.replaceChildren(saveLink(r.bytes, `${stem(f.name)}.hwpx`, ".hwpx로 내려받기"));
       ready(hwpx);
     } catch (e) { fail(e); }
   };
@@ -293,7 +300,7 @@ export async function mountDoc(DOC, { root = document.body } = {}) {
         st.textContent = "미리보기 그리는 중";
         await tick();
         showPages(pages, hwpx.previewPages(r.bytes, name));
-        actions.replaceChildren(h("button", { class: "hw-btn primary", type: "button", onclick: () => download(r.bytes, name) }, "고친 문서 내려받기"));
+        actions.replaceChildren(saveLink(r.bytes, name, "고친 문서 내려받기", "primary"));
         if (r.unknown_ids?.length) note(`이 번호는 문서에 없어요: ${r.unknown_ids.join(", ")}. 채팅에 그대로 붙여 다시 고쳐 달라고 하세요.`);
         if (r.not_found?.length) note(`이 말은 문서에서 찾지 못했어요: ${r.not_found.join(", ")}`);
         if (r.overflow?.length) note(`글이 길어 칸을 넘칠 수 있어요: ${r.overflow.join(", ")}`);
@@ -327,7 +334,7 @@ export async function mountDoc(DOC, { root = document.body } = {}) {
       tabs.append(seg);
     }
     for (const [i, f] of files.entries()) {
-      actions.append(h("button", { class: `hw-btn ${i === 0 ? "primary" : ""}`, type: "button", onclick: () => download(f.bytes, f.name) }, f.label ? `${f.label} 내려받기` : "내려받기"));
+      actions.append(saveLink(f.bytes, f.name, f.label ? `${f.label} 내려받기` : "내려받기", i === 0 ? "primary" : ""));
     }
     for (const w of files.warnings || []) note(explain(w));
     note("미리보기는 엔진이 실제 파일을 그린 화면이에요. 쪽·줄 나눔은 추정이라 한/글과 조금 다를 수 있어요.", "info");
