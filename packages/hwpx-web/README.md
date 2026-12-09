@@ -56,7 +56,7 @@ npm으로 쓸 때: `npm i hwpx-web` 후 `import { HwpxEngine } from "hwpx-web/sd
 
 | hwpx-web | ops 스키마 | python-hwpx | python-hwpx-automation (`features: ["markdown"]`) | Pyodide (Python) |
 | --- | --- | --- | --- | --- |
-| 0.1.0 | `hwpx-web.ops/v1` | 7.3.1 | 8.2.0 | 314.0.8 (3.14.2) |
+| 0.1.0 | `hwpx-web.ops/v1` | 7.3.1 | 8.3.0 | 314.0.8 (3.14.2) |
 
 Pyodide 0.26.x는 쓰지 않습니다(libxml2 2.9.10 직렬화 버그로 한글 긴 문단 저장이 실패). 저장소 루트 README의 호환성 결과를 보세요.
 
