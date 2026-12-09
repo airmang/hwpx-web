@@ -93,6 +93,11 @@ def preview_pages(path: str, title: str = "문서") -> dict:
     return {"pages": p.page_html_documents(title=title), "tier": p.fidelity_tier, "badge": p.badge}
 
 
+def warm() -> None:
+    """Import the preview renderer ahead of time (called while the app waits on Gemini)."""
+    from hwpx_automation.preview import render_layout_preview  # noqa: F401
+
+
 # ---------------------------------------------------------------- the teacher's own file (.hwpx or .hwp)
 
 

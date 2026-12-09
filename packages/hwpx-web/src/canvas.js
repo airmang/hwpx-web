@@ -216,7 +216,7 @@ const EDIT_SCHEMA = { type: "OBJECT", properties: {
   바꾸기: { type: "ARRAY", items: { type: "OBJECT", properties: { 찾기: { type: "STRING" }, 바꿀글: { type: "STRING" } }, required: ["찾기", "바꿀글"] } },
   못함: { type: "ARRAY", items: { type: "STRING" } } }, required: ["고쳐쓰기", "바꾸기", "못함"] };
 async function planEdits(outline, asks) {
-  const r = await askGemini(`## 문서의 글\n${outline}\n\n## 요청 (차례대로)\n${asks.map((a, i) => `${i + 1}. ${a}`).join("\n")}`, { system: EDIT_SYSTEM, schema: EDIT_SCHEMA });
+  const r = await askGemini(`## 문서의 글\n${outline}\n\n## 요청 (차례대로)\n${asks.map((a, i) => `${i + 1}. ${a}`).join("\n")}`, { system: EDIT_SYSTEM, schema: EDIT_SCHEMA, thinking: "low" });
   const changes = {};
   for (const c of r.고쳐쓰기 || []) if (c && c.번호) changes[String(c.번호).replace(/^\[|\]$/g, "")] = String(c.글 ?? "");
   return { changes, replace: (r.바꾸기 || []).filter((x) => x && x.찾기), cannot: (r.못함 || []).filter(Boolean) };
@@ -229,7 +229,7 @@ const PICK_SYSTEM = `너는 한국 학교 선생님의 요청을 보고 어떤 �
 async function pickKind(kinds, asks) {
   const names = kinds.map((k) => k.종류);
   const r = await askGemini(`## 종류\n${kinds.map((k) => `- ${k.종류}: ${k.설명}`).join("\n")}\n\n## 선생님 요청\n${asks.join("\n")}`, {
-    system: PICK_SYSTEM, schema: { type: "OBJECT", properties: { 종류: { type: "STRING", enum: [...names, "없음"] } }, required: ["종류"] } });
+    system: PICK_SYSTEM, thinking: "minimal", schema: { type: "OBJECT", properties: { 종류: { type: "STRING", enum: [...names, "없음"] } }, required: ["종류"] } });
   return names.includes(r.종류) ? r.종류 : null;
 }
 
@@ -255,7 +255,7 @@ async function writeManuscript(hwpx, d, todo, given, kinds, problems = null, dep
   if (said.length) parts.push(`## ${d.md ? "새 요청" : "선생님 요청"}\n${said.map((a, i) => `${i + 1}. ${a}`).join("\n")}`);
   const now = new Date();
   parts.unshift(`## 오늘\n${now.getFullYear()}. ${now.getMonth() + 1}. ${now.getDate()}.(${"일월화수목금토"[now.getDay()]})`);
-  const r = await askGemini(parts.join("\n\n"), { system: `${WRITE_SYSTEM}\n\n[작성 안내]\n${g.guide}`, schema: WRITE_SCHEMA });
+  const r = await askGemini(parts.join("\n\n"), { system: `${WRITE_SYSTEM}\n\n[작성 안내]\n${g.guide}`, schema: WRITE_SCHEMA, thinking: "low" });
   const out = { md: String(r.원고 || ""), title: String(r.제목 || "").trim() || d.title, name: safeName(String(r.제목 || d.kind)),
     info: { ...(d.info || {}), ...Object.fromEntries(Object.entries(r.학교정보 || {}).filter(([, v]) => v && String(v).trim())) },
     check: (r.확인할것 || []).map(String).filter((x) => x.trim()) };
@@ -430,8 +430,11 @@ export async function mountDoc(DOC, { root = document.body, 방 = "" } = {}) {
   // engine builds the real file. Nothing about any kind is written in this app or the start prompt.
   async function writeDoc(state) {
     pages.replaceChildren(h("div", { class: "dc-wait" }, "문서를 만드는 중이에요"));
+    const t0 = performance.now(), times = {};
+    const lap = (k) => { times[k] = Math.round(performance.now() - t0); };
     try {
       const hwpx = await loadHwpx({ features: [], onProgress: (p) => { st.textContent = p.label; } });
+      lap("engine");
       const fresh = !(state?.mode === "doc" && Array.isArray(state.applied) && state.applied.length <= asks.length
         && state.applied.every((a, i) => a === asks[i]));
       let d = fresh ? { mode: "doc", applied: [], info: {}, check: [] } : { ...state };
@@ -442,6 +445,7 @@ export async function mountDoc(DOC, { root = document.body, 방 = "" } = {}) {
         if (!d.kind) {
           st.textContent = "어떤 문서인지 보는 중";
           d.kind = await pickKind(kinds, asks);
+          lap("pick");
           if (!d.kind) {
             st.textContent = "";
             pages.replaceChildren(h("div", { class: "dc-empty" }, h("div", null, h("h1", null, "이 문서는 아직 만들 수 없어요"),
@@ -452,8 +456,14 @@ export async function mountDoc(DOC, { root = document.body, 방 = "" } = {}) {
         }
         st.textContent = d.md ? "원고 고치는 중" : "원고 쓰는 중";
         await tick();
-        const w = await writeManuscript(hwpx, d, todo, given, kinds);
+        // Load this kind's engine while Gemini writes (both mostly wait on the network).
+        const engine = kinds.find((k) => k.종류 === d.kind)?.엔진;
+        const writing = writeManuscript(hwpx, d, todo, given, kinds);
+        if (engine) await hwpx.ensure([engine]);
+        try { hwpx.call("warm"); } catch (e) { console.warn(e); }
+        const w = await writing;
         Object.assign(d, w);
+        lap("write");
       }
       st.textContent = "문서 조판 중";
       await tick();
@@ -464,6 +474,7 @@ export async function mountDoc(DOC, { root = document.body, 방 = "" } = {}) {
         Object.assign(d, await writeManuscript(hwpx, d, [], given, null, r.problems));
         r = await hwpx.makeDoc(d.kind, d.md, { name: d.name || d.kind, profile: { ...d.info, ...given } });
       }
+      lap("build");
       if (!r.ok) throw Object.assign(new Error("원고 형식을 확인해 주세요"), { lint: r.problems });
       d.applied = asks;
       if (room && todo.length) await roomPut(room, "d", d, new Uint8Array(0));
@@ -478,6 +489,9 @@ export async function mountDoc(DOC, { root = document.body, 방 = "" } = {}) {
       const shown = r.files.filter((f) => /\.hwpx$/i.test(f.name));
       const previews = shown.map((f) => hwpx.previewPages(f.bytes, f.name));
       showPages(pages, previews[0]);
+      lap("preview");
+      console.info("[hwpx-web] timings ms", times);
+      st.title = Object.entries(times).map(([k, v]) => `${k} ${(v / 1000).toFixed(1)}s`).join(" · ");
       tabs.replaceChildren();
       if (shown.length > 1) {
         const seg = h("div", { class: "hw-seg", role: "radiogroup" });
