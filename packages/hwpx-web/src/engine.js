@@ -47,13 +47,12 @@ export async function loadHwpx(o = {}) {
   say(0);
   const { loadPyodide } = await import(/* @vite-ignore */ `${PYODIDE_BASE}pyodide.mjs`);
   const py = await loadPyodide({ indexURL: PYODIDE_BASE });
-  const pkgs = [...VERSIONS.pyodidePackages.base, ...features.flatMap((f) => VERSIONS.pyodidePackages[f] || [])];
-  await py.loadPackage(pkgs);
+  await py.loadPackage(VERSIONS.pyodidePackages.base);
 
   say(1);
   const micropip = py.pyimport("micropip");
   for (const w of VERSIONS.wheels) {
-    if (w.feature && !features.includes(w.feature)) continue;
+    if (w.feature) continue;
     await micropip.install(`${w.name}==${w.version}`, { deps: false });
   }
 
@@ -73,29 +72,43 @@ importlib.invalidate_caches()`);
   say(2);
   const base = (o.schoolBase || defaultSchoolBase()).replace(/\/?$/, "/");
   const layout = o.schoolLayout || (base.includes("/gh/airmang/hwpx-school@") ? "repo" : "package");
-  const wanted = SCHOOL_FILES.filter((f) => features.some((ft) => f.startsWith(`${ft}/`)));
-  const enc = (p) => p.split("/").map(encodeURIComponent).join("/");
-  for (let i = 0; i < wanted.length; i += 12) {
-    await Promise.all(
-      wanted.slice(i, i + 12).map(async (f) => {
-        const from = layout === "repo" ? REPO_PATHS[f] || f : f;
-        const bytes = await fetchBytes(base + enc(from));
-        const dest = `${ROOT}/school/${f}`;
-        py.FS.mkdirTree(dest.slice(0, dest.lastIndexOf("/")));
-        py.FS.writeFile(dest, bytes);
-      }),
-    );
-  }
+  const school = { base, layout };
+  // The document catalog (kinds, writing guides, markdown converters) is always there; it is small
+  // and tells the app which features a request needs.
+  await fetchSchool(py, school, CATALOG_DIRS);
   py.FS.mkdirTree(`${ROOT}/py`);
   py.FS.mkdirTree(`${ROOT}/out`);
   py.FS.writeFile(`${ROOT}/py/hwpx_web_bridge.py`, BRIDGE_PY);
   py.runPython(`import os, sys
 os.environ["HWPX_WEB_SCHOOL"] = "${ROOT}/school"
 os.environ["HWPX_WEB_OUT"] = "${ROOT}/out"
+os.environ.setdefault("HWPX_SCHOOL_HOME", "${ROOT}/home")
 sys.path.insert(0, "${ROOT}/py")
 import hwpx_web_bridge`);
+  const engine = new HwpxEngine(py, { features: [], loadMs: 0 }, school);
+  await engine.ensure(features);
   say(3);
-  return new HwpxEngine(py, { features, loadMs: Math.round(performance.now() - t0) });
+  engine.info.loadMs = Math.round(performance.now() - t0);
+  return engine;
+}
+
+// hwpx-school folders that hold the document catalog (no engine; pure Python + catalog.json).
+const CATALOG_DIRS = ["openwebui/"];
+
+async function fetchSchool(py, school, prefixes) {
+  const wanted = SCHOOL_FILES.filter((f) => prefixes.some((p) => f.startsWith(p)));
+  const enc = (p) => p.split("/").map(encodeURIComponent).join("/");
+  for (let i = 0; i < wanted.length; i += 12) {
+    await Promise.all(
+      wanted.slice(i, i + 12).map(async (f) => {
+        const from = school.layout === "repo" ? REPO_PATHS[f] || f : f;
+        const bytes = await fetchBytes(school.base + enc(from));
+        const dest = `${ROOT}/school/${f}`;
+        py.FS.mkdirTree(dest.slice(0, dest.lastIndexOf("/")));
+        py.FS.writeFile(dest, bytes);
+      }),
+    );
+  }
 }
 
 export class HwpxError extends Error {
@@ -107,10 +120,39 @@ export class HwpxError extends Error {
 }
 
 export class HwpxEngine {
-  constructor(py, info) {
+  constructor(py, info, school) {
     this.py = py;
     this.info = info;
+    this._school = school;
     this._call = py.globals.get("hwpx_web_bridge").call;
+  }
+
+  /** Load more engines into this runtime (e.g. after the request shows which document is wanted). */
+  async ensure(features = []) {
+    const add = features.filter((f) => FEATURES.includes(f) && !this.info.features.includes(f));
+    if (!add.length) return this;
+    const pkgs = add.flatMap((f) => VERSIONS.pyodidePackages[f] || []);
+    if (pkgs.length) await this.py.loadPackage(pkgs);
+    const micropip = this.py.pyimport("micropip");
+    for (const w of VERSIONS.wheels) if (w.feature && add.includes(w.feature)) await micropip.install(`${w.name}==${w.version}`, { deps: false });
+    await fetchSchool(this.py, this._school, add.map((f) => `${f}/`));
+    this.py.runPython("import importlib; importlib.invalidate_caches()");
+    this.info.features = [...this.info.features, ...add];
+    return this;
+  }
+
+  /** Document kinds this runtime can make, from hwpx-school: [{종류, 엔진, 설명}]. */
+  docKinds() { return this.call("doc_kinds", { engines: FEATURES }); }
+
+  /** hwpx-school's writing guide for one kind (what the manuscript looks like, which fields, rules). */
+  docGuide(kind) { return this.call("doc_guide", { kind }); }
+
+  /** Build a document from a manuscript written per docGuide(kind). Loads the needed engine first. */
+  async makeDoc(kind, markdown, { name, profile = {} } = {}) {
+    const spec = this.call("doc_spec", { kind });
+    await this.ensure([spec.engine]);
+    const r = this.call("make_doc", { kind, markdown, stem: name || kind, profile });
+    return { ...r, files: (r.files || []).map((f) => ({ label: f.label, name: f.name, bytes: this._take(f.file) })) };
   }
 
   /** Low-level: call a bridge function with keyword args. */

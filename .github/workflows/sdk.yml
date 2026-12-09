@@ -28,7 +28,7 @@ jobs:
       - name: Install the pinned engine for CPython tests
         run: |
           HWPX=$(node -e 'import("./src/sdk/assets.js").then(m => console.log(m.PINS["python-hwpx"]))')
-          python -m pip install -q "python-hwpx==$HWPX" pytest
+          python -m pip install -q "python-hwpx==$HWPX" pytest openpyxl python-docx pillow
       - name: Generated files are up to date (schema, types, embedded runtime)
         run: npm run gen && git diff --exit-code -- schema types src/sdk
       - run: npm run test:py
