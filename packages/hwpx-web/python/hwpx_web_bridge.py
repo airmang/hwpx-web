@@ -117,6 +117,9 @@ def edit_file(path: str, changes: dict | None = None, replace: list | None = Non
 
     d = HwpxDocument.open(path)
     report: dict = {"unknown_ids": [], "overflow": [], "not_found": [], "replaced": 0}
+    # Words that were in the original but are gone after the whole-paragraph rewrites were already
+    # changed there; only words the file never had are "not found".
+    original = d.text.plain() if replace else ""
     if changes:
         r = d.text.apply_changes({str(k): str(v) for k, v in changes.items()})
         rd = r.to_dict()
@@ -129,7 +132,7 @@ def edit_file(path: str, changes: dict | None = None, replace: list | None = Non
             continue
         n = d.text.replace(find, new, everywhere=True)
         report["replaced"] += n
-        if n == 0:
+        if n == 0 and find not in original:
             report["not_found"].append(find)
     out = _out(name)
     d.save(out)
