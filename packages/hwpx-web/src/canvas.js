@@ -101,12 +101,24 @@ function idb() {
     r.onerror = () => rej(r.error);
   });
 }
+// Gemini re-runs the Canvas code in a fresh sandbox origin on every edit, so origin-bound storage
+// (IndexedDB, localStorage, OPFS) is empty on the next run. window.name belongs to the frame, not the
+// origin, and survives navigations of the same frame; keep a copy there too.
+const NAME_TAG = "hwpx-web:file:";
+function toB64(u8) { let s = ""; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); }
+function fromB64(b) { const s = atob(b); const u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; }
+function nameSave(f) { try { if (f.bytes.length < 6e6) window.name = NAME_TAG + JSON.stringify({ name: f.name, b64: toB64(f.bytes) }); } catch { /* ignore */ } }
+function nameLoad() { try { if (window.name.startsWith(NAME_TAG)) { const o = JSON.parse(window.name.slice(NAME_TAG.length)); return { name: o.name, bytes: fromB64(o.b64) }; } } catch { /* ignore */ } return null; }
 async function saveFile(f) {
   memFile = f;
+  nameSave(f);
   try { const db = await idb(); await new Promise((res, rej) => { const t = db.transaction(STORE.os, "readwrite"); t.objectStore(STORE.os).put(f, STORE.key); t.oncomplete = res; t.onerror = () => rej(t.error); }); } catch { /* storage blocked: memory only */ }
 }
 async function loadFile() {
   if (memFile) return memFile;
+  const byName = nameLoad();
+  if (byName) { console.info("[hwpx-web] file restored from window.name", location.origin); return (memFile = byName); }
+  console.info("[hwpx-web] no file in window.name", location.origin, (window.name || "").slice(0, 20));
   try { const db = await idb(); return await new Promise((res) => { const r = db.transaction(STORE.os).objectStore(STORE.os).get(STORE.key); r.onsuccess = () => res(r.result || null); r.onerror = () => res(null); }); } catch { return null; }
 }
 
