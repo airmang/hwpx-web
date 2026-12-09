@@ -1,0 +1,81 @@
+{
+  "kit": "standard",
+  "styles": {
+    "borderFill": {
+      "box": 3,
+      "underline": 7,
+      "none": 4,
+      "shade": 5,
+      "rule": 6
+    },
+    "paraPr": {
+      "title": 20,
+      "id_line": 21,
+      "body": 0,
+      "passage": 9,
+      "center": 20,
+      "footer_gap": 21,
+      "score_value": 22,
+      "memo": 0,
+      "caption_left": 21
+    },
+    "charPr": {
+      "title": 7,
+      "title_suffix": 8,
+      "score": 9,
+      "note": 10,
+      "body": 6,
+      "answer_label": 1,
+      "hint": 2,
+      "blank": 0
+    },
+    "memoStyle": 17
+  },
+  "furniture": {
+    "titleMarkpen": "#CFE0F3",
+    "idLine": "                         학번 :             이름 :          ",
+    "widths": {
+      "passage": 25795,
+      "answerLine": 25794,
+      "answerGap": 1417,
+      "box": 25229,
+      "gridLabel": 10600,
+      "dataLabel": 7520,
+      "score": [
+        3600,
+        9014,
+        12614
+      ]
+    },
+    "rowHeight": {
+      "auto": 282,
+      "grid": 2514,
+      "rule": 1848,
+      "single": 3263,
+      "labeled": 3546,
+      "score": 5444
+    },
+    "cellInnerMargin": 1020,
+    "tableOutMargin": 141,
+    "footer": {
+      "lines": [
+        "수고하셨습니다. ",
+        "*총 {n}문제 모두 오류 없이 풀었는지*",
+        "반드시 확인하세요."
+      ],
+      "scoreHead": [
+        "득점",
+        "변환점수"
+      ],
+      "signLabel": "학생 확인",
+      "signLines": [
+        "본인은 점수에 이상이 없음을 확인하였습니다.",
+        "서명 : ____________"
+      ]
+    }
+  },
+  "fontMap": {},
+  "skeleton": {
+    "sha256": "bc76ec8c7b6e020ead58351649788fd0eae2553a98ee3b2f2b0a2f357abd32b9"
+  }
+}

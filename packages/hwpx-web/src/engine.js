@@ -5,7 +5,7 @@ import { SCHOOL_COMMIT, SCHOOL_FILES } from "./school-manifest.js";
 import { BRIDGE_PY } from "./bridge.js";
 
 const ROOT = "/hwpx-web";
-const FEATURES = ["form", "report", "exam"];
+const FEATURES = ["form", "report", "exam", "worksheet", "assessment"];
 // When files come straight from the hwpx-school GitHub repo (tests before an npm release),
 // the vendored sample lives under its original path.
 const REPO_PATHS = { "exam/samples/합성서식_6문항.md": "exam/tests/fixtures/합성서식_6문항.md" };
@@ -27,7 +27,7 @@ async function fetchBytes(url) {
 /**
  * Load the engine. Typical Canvas use:  const hwpx = await loadHwpx({ onProgress });
  * @param {object} [o]
- * @param {string[]} [o.features] subset of ["form","report","exam"] (default: all)
+ * @param {string[]} [o.features] subset of ["form","report","exam","worksheet","assessment"] (default: all)
  * @param {(p:{step:string,label:string,done:number,total:number})=>void} [o.onProgress]
  * @param {string} [o.schoolBase] where hwpx-school files live (default: this package's school/)
  * @param {"package"|"repo"} [o.schoolLayout] "repo" when schoolBase is the hwpx-school GitHub tree
@@ -47,7 +47,7 @@ export async function loadHwpx(o = {}) {
   say(0);
   const { loadPyodide } = await import(/* @vite-ignore */ `${PYODIDE_BASE}pyodide.mjs`);
   const py = await loadPyodide({ indexURL: PYODIDE_BASE });
-  const pkgs = [...VERSIONS.pyodidePackages.base, ...(features.includes("exam") ? VERSIONS.pyodidePackages.exam : [])];
+  const pkgs = [...VERSIONS.pyodidePackages.base, ...features.flatMap((f) => VERSIONS.pyodidePackages[f] || [])];
   await py.loadPackage(pkgs);
 
   say(1);
@@ -199,12 +199,30 @@ export class HwpxEngine {
     for (const [label, path] of Object.entries(r.files)) files[label] = { name: `${stem}_${label}.hwpx`, bytes: this._take(path) };
     return { ...r, files };
   }
+
+  /** Worksheet markdown -> { ok, files: { hwpx: {name, bytes}, docx: {name, bytes} }, pages } or { ok:false, lint }. */
+  composeWorksheet(md, { school = "", teacher = "", subject = "", stem = "학습지" } = {}) {
+    const r = this.call("compose_worksheet", { md, school, teacher, subject, stem });
+    if (!r.ok) return r;
+    const files = {};
+    for (const [ext, path] of Object.entries(r.files)) files[ext] = { name: `${stem}.${ext}`, bytes: this._take(path) };
+    return { ...r, files };
+  }
+
+  /** Assessment markdown -> { ok, files: { 학생용, 정답용 } } (answers are memos in 정답용) or { ok:false, lint }. */
+  composeAssessment(md, { stem = "수행평가" } = {}) {
+    const r = this.call("compose_assessment", { md, stem });
+    if (!r.ok) return r;
+    const files = {};
+    for (const [label, path] of Object.entries(r.files)) files[label] = { name: `${stem}_${label}.hwpx`, bytes: this._take(path) };
+    return { ...r, files };
+  }
 }
 
 /** Save bytes as a file download (works inside Gemini Canvas). */
 export function download(bytes, name) {
   const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([bytes], { type: "application/vnd.hancom.hwpx" }));
+  a.href = URL.createObjectURL(new Blob([bytes], { type: /\.docx$/i.test(name) ? "application/vnd.openxmlformats-officedocument.wordprocessingml.document" : "application/vnd.hancom.hwpx" }));
   a.download = name;
   document.body.appendChild(a);
   a.click();

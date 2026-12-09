@@ -9,7 +9,7 @@ import { h, injectStyles, toast } from "./ui.js";
 // A real <a download> link, made when the file is ready. Inside Gemini Canvas a script-made click
 // was sometimes ignored on the first press; a native link the teacher clicks is the browser's own path.
 function saveLink(bytes, name, label, cls = "") {
-  const href = URL.createObjectURL(new Blob([bytes], { type: "application/vnd.hancom.hwpx" }));
+  const href = URL.createObjectURL(new Blob([bytes], { type: /\.docx$/i.test(name) ? "application/vnd.openxmlformats-officedocument.wordprocessingml.document" : "application/vnd.hancom.hwpx" }));
   return h("a", { class: `hw-btn ${cls}`.trim(), href, download: name }, label);
 }
 
@@ -43,7 +43,7 @@ html,body{background:#ecece9}
 @media (max-width:820px){.dc-empty,.dc-wait{padding:36px 20px;margin:16px 8px}}
 `;
 
-const KIND_LABEL = { 양식: "학교 서식", 보고서: "계획서·보고서", 시험지: "시험지", 문서: "한글 문서", 고치기: "내 문서 고치기" };
+const KIND_LABEL = { 양식: "학교 서식", 보고서: "계획서·보고서", 시험지: "시험지", 학습지: "학습지", 수행평가: "수행평가지", 문서: "한글 문서", 고치기: "내 문서 고치기" };
 const safeName = (s) => String(s || "문서").replace(/[\\/:*?"<>|｢｣「」]/g, "").replace(/\s+/g, " ").trim() || "문서";
 const tick = () => new Promise((r) => setTimeout(r, 20));
 
@@ -211,6 +211,8 @@ const stem = (n) => String(n || "문서").replace(/\.(hwpx?|HWPX?)$/, "");
  *   { kind:"양식", kit:"가정통신문", form:"가정통신문_회신서", values:{...} }
  *   { kind:"보고서", plan:{ blocks:[...] } }
  *   { kind:"시험지", markdown:"---\n...\n---\n\n## 1. [5점] ..." }
+ *   { kind:"학습지", 학교:"○○고등학교", 교사:"김○○", 과목:"정보", markdown:"---\nkit: standard\ntitle: ...\n---\n\n## ..." }
+ *   { kind:"수행평가", markdown:"---\nkit: standard\ntitle: ...\ntotal: 10\n---\n\n## 발문 {3점} ..." }
  *   { kind:"문서", title:"...", paragraphs:["..."] }
  *   { kind:"고치기", 파일:"작년.hwp", 열쇠:"…", 고쳐쓰기:{ "s0p3": "새 글" }, 바꾸기:[{ 찾기:"2025", 바꿀글:"2026" }] }
  */
@@ -319,7 +321,7 @@ export async function mountDoc(DOC, { root = document.body } = {}) {
   }
   pages.append(h("div", { class: "dc-wait" }, "문서를 만드는 중이에요"));
   try {
-    const features = { 양식: ["form"], 보고서: ["report"], 시험지: ["exam"], 문서: [] }[kind] || [];
+    const features = { 양식: ["form"], 보고서: ["report"], 시험지: ["exam"], 학습지: ["worksheet"], 수행평가: ["assessment"], 문서: [] }[kind] || [];
     const hwpx = await loadHwpx({ features, onProgress: (p) => { st.textContent = p.label; } });
     await tick();
     const files = build(hwpx, DOC, title);
@@ -333,7 +335,7 @@ export async function mountDoc(DOC, { root = document.body } = {}) {
       draw(0);
       tabs.append(seg);
     }
-    for (const [i, f] of files.entries()) {
+    for (const [i, f] of [...files, ...(files.extra || [])].entries()) {
       actions.append(saveLink(f.bytes, f.name, f.label ? `${f.label} 내려받기` : "내려받기", i === 0 ? "primary" : ""));
     }
     for (const w of files.warnings || []) note(explain(w));
@@ -346,6 +348,7 @@ function docTitle(D) {
   if (D.kind === "양식") return D.values?.제목 || D.form || "서식";
   if (D.kind === "보고서") return D.plan?.blocks?.find((b) => b.role === "표제")?.values?.아래 || "보고서";
   if (D.kind === "시험지") { const f = (k) => (D.markdown || "").match(new RegExp(`^${k}:\\s*(.+)$`, "m"))?.[1]; return `${f("학년") || ""}학년 ${f("과목") || ""} 시험지`.trim(); }
+  if (D.kind === "학습지" || D.kind === "수행평가") return (D.markdown || "").match(/^title:\s*(.+)$/m)?.[1]?.trim() || KIND_LABEL[D.kind];
   if (D.kind === "고치기") return `${stem(D.파일 || "문서")} (고침)`;
   return D.title || "문서";
 }
@@ -372,6 +375,16 @@ function build(hwpx, D, title) {
     const files = Object.entries(r.files).map(([label, f]) => ({ ...f, label }));
     files.warnings = Object.values(r.findings || {}).flat();
     return files;
+  }
+  if (D.kind === "학습지") {
+    const r = hwpx.composeWorksheet(D.markdown || "", { school: D.학교 || "", teacher: D.교사 || "", subject: D.과목 || "", stem: safeName(title) });
+    if (!r.ok) throw Object.assign(new Error("원고 형식을 확인해 주세요"), { lint: r.lint });
+    return Object.assign([{ ...r.files.hwpx, label: "한글(.hwpx)" }], { extra: [{ ...r.files.docx, label: "워드(.docx)" }], warnings: [] });
+  }
+  if (D.kind === "수행평가") {
+    const r = hwpx.composeAssessment(D.markdown || "", { stem: safeName(title).replace(/\s+/g, "_") });
+    if (!r.ok) throw Object.assign(new Error("원고 형식을 확인해 주세요"), { lint: r.lint });
+    return Object.assign(Object.entries(r.files).map(([label, f]) => ({ ...f, label })), { warnings: [] });
   }
   const r = hwpx.newDocument({ title: D.title || "", paragraphs: D.paragraphs || [], name });
   return Object.assign([{ name, bytes: r.bytes }], { warnings: [] });
