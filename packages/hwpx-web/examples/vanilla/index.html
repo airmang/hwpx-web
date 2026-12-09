@@ -1,0 +1,26 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>hwpx-web: fill a form</title>
+<input type="file" id="file" accept=".hwpx,.hwp"> <button id="go" disabled>표 첫 칸 채우기 → 내려받기</button>
+<pre id="log">엔진 준비 중…</pre>
+<script type="module">
+  import { HwpxEngine } from "https://cdn.jsdelivr.net/npm/hwpx-web@0.1.0/src/sdk/index.js";
+
+  const log = (s) => (document.querySelector("#log").textContent = s);
+  const engine = await HwpxEngine.create({ onProgress: (p) => log(`준비 중: ${p.step}`) });
+  log(`준비 완료 · python-hwpx ${engine.versions["python-hwpx"]}`);
+  document.querySelector("#go").disabled = false;
+
+  document.querySelector("#go").onclick = async () => {
+    const file = document.querySelector("#file").files[0];
+    if (!file) return log("파일을 고르세요.");
+    const doc = await engine.open(new Uint8Array(await file.arrayBuffer()), { name: file.name });
+    const [table] = await doc.query("tables");
+    if (!table) return log("표가 없습니다.");
+    await doc.apply([{ op: "fill_cells", args: { cells: [{ table_index: table.table_index, section_path: table.section_path, row: 0, col: 0, text: "채움" }] } }]);
+    const a = Object.assign(document.createElement("a"), { download: file.name.replace(/\.hwpx?$/, "_채움.hwpx") });
+    a.href = URL.createObjectURL(new Blob([await doc.save()]));
+    a.click();
+    log("내려받았습니다.");
+  };
+</script>
