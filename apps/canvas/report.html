@@ -70,8 +70,8 @@ function drawPlan() {
     const v = b.values || {};
     if (b.role === "표제") return h("div", { style: { textAlign: "center", margin: "4px 0 2px" } }, h("div", { style: { color: "var(--muted)" } }, v.위), h("div", { style: { fontSize: "var(--text-heading)", fontWeight: 700 } }, v.아래));
     if (b.role === "날짜") return h("div", { style: { textAlign: "center", color: "var(--muted)", marginBottom: "8px" } }, b.text);
-    if (b.role === "쪽나눔") return h("hr", { style: { border: 0, borderTop: "1px dashed var(--line-strong)", margin: "10px 0" } });
-    if (b.role === "띠") return h("div", { style: { borderBottom: "2px solid var(--accent)", color: "var(--accent)", fontWeight: 700, padding: "4px 0", margin: "18px 0 8px" } }, `${v.번호 || ""}.  ${v.제목 || ""}`);
+    if (b.role === "쪽나눔") return h("hr", { style: { border: 0, borderTop: "1px dashed var(--field)", margin: "10px 0" } });
+    if (b.role === "띠") return h("div", { style: { borderBottom: "1px solid var(--ink)", color: "var(--ink)", fontWeight: 700, padding: "4px 0", margin: "18px 0 8px" } }, `${v.번호 || ""}.  ${v.제목 || ""}`);
     if (b.rows) return ui.table(b.rows);
     if (MARK[b.role]) return h("div", { style: { paddingLeft: `${IND[b.role]}px`, fontWeight: b.role === "1단계" ? 700 : 400, margin: "3px 0", color: b.role === "참고" ? "var(--muted)" : "" } }, `${MARK[b.role]} ${b.text || ""}`);
     return h("div", { style: { color: "var(--muted)", fontSize: "var(--text-sm)" } }, `[${b.role}]`);

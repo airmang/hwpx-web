@@ -52,7 +52,9 @@ function drawFields() {
   const saved = store.get();
   inputs = {};
   touchedPrincipal = false;
-  const order = [...spec.fields].sort((a, b) => (SCHOOL_KEYS.includes(b) - SCHOOL_KEYS.includes(a)) || (LONG.has(a) - LONG.has(b)));
+  const FIRST = ["제목", "작성일", "인사말", "본문", "핵심안내", "회신제목", "회신내용", "회신안내"];
+  const rank = (n) => (FIRST.includes(n) ? FIRST.indexOf(n) : SCHOOL_KEYS.includes(n) ? 100 + SCHOOL_KEYS.indexOf(n) : 50);
+  const order = [...spec.fields].sort((a, b) => rank(a) - rank(b));
   fieldsBox.replaceChildren(...order.map((name) => {
     let value = saved[name] ?? spec.defaults[name] ?? "";
     if (name === "작성일" && /○/.test(value)) value = today();
