@@ -246,6 +246,9 @@ def _patch_preview_fonts() -> None:
         return
     from hwpx_automation.preview import layout_preview as lp
 
+    if hasattr(lp, "_font_family"):  # automation >= 8.3 sets each run's faces itself
+        _patched = True
+        return
     orig_collect, orig_css = lp._collect_style_maps, lp._character_css
 
     def collect(header):
