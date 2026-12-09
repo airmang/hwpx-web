@@ -2,7 +2,7 @@
 export const VERSIONS = {
   pyodide: "314.0.8",
   wheels: [
-    { name: "python-hwpx", version: "7.2.1" },
+    { name: "python-hwpx", version: "7.3.0" },
     { name: "python-hwpx-automation", version: "8.2.0" },
     { name: "et-xmlfile", version: "2.0.0", feature: "form" },
     { name: "openpyxl", version: "3.1.5", feature: "form" },

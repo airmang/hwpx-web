@@ -170,7 +170,7 @@ def compose_exam(md: str, stem: str = "시험지") -> dict:
     from exam_kit.lint import errors, lint
     from exam_kit.prepare import finalize_form, prepare_document
     from exam_kit.scan import scan_markdown
-    from exam_kit.slots import fill_slots
+    from exam_kit.slots import auto_total_pages, fill_slots
     from exam_kit.verify import extract_answers, question_heads, verify_document
 
     kit_dir = SCHOOL / "exam" / "kits" / "synthetic"
@@ -186,6 +186,7 @@ def compose_exam(md: str, stem: str = "시험지") -> dict:
     for label, answer_key in (("문항지", False), ("정답표시본", True)):
         doc, prep = prepare_document(form, kit)
         fill_slots(doc, kit, s.front, question_count=len(s.questions), total_points=total)
+        auto_total_pages(doc, kit)  # 쪽 번호의 전체 쪽수를 한/글 자동 번호로
         prep = prep.refresh(doc)
         compose(doc, s, kit, answer_key=answer_key, image_root=OUT)
         finalize_form(doc, kit, prep)
