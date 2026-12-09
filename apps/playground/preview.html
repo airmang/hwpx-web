@@ -5,7 +5,7 @@
   stays with the document: the renderer's own inline script may run, nothing may be fetched but fonts. -->
 <meta charset="utf-8" />
 <meta http-equiv="Content-Security-Policy"
-  content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data: blob:; base-uri 'none'; form-action 'none'" />
+  content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com data:; img-src data: blob:; base-uri 'none'; form-action 'none'" />
 <title>preview</title>
 <script>
   window.addEventListener("message", function once(e) {
