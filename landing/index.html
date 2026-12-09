@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>학교 문서 도우미 사용 안내 · Gemini Canvas로 한/글(HWPX) 문서 만들기</title>
+<meta name="description" content="Gemini 채팅으로 가정통신문, 회의록, 계획서, 시험지를 만들고 한/글(.hwpx) 파일로 내려받는 방법을 안내합니다.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&family=Gowun+Dodum&display=swap">
+<style>
+  :root {
+    --ink: #111;
+    --sub: #555;
+    --rule: #111;
+    --hair: #bdbdbd;
+    --paper: #fff;
+    --desk: #ecebe7;
+    --seal: #c8281e;
+    --serif: "Gowun Batang", "Noto Serif KR", "Batang", serif;
+    --sans: "Gowun Dodum", "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    background: var(--desk);
+    color: var(--ink);
+    font: 16px/1.75 var(--sans);
+    word-break: keep-all;
+    overflow-wrap: break-word;
+  }
+  a { color: inherit; text-underline-offset: 3px; }
+  .sheet {
+    max-width: 880px;
+    margin: 32px auto 48px;
+    background: var(--paper);
+    border: 1px solid #d6d4ce;
+    padding: 56px 64px 48px;
+  }
+  h1, h2, h3, .serif { font-family: var(--serif); font-weight: 700; }
+
+  /* ── 머리 ── */
+  .masthead { position: relative; text-align: center; padding-bottom: 18px; border-bottom: 3px double var(--rule); }
+  .masthead .kicker { font-size: 14px; color: var(--sub); letter-spacing: .08em; margin: 0 0 6px; }
+  .masthead h1 { font-size: 34px; letter-spacing: .18em; margin: 0; line-height: 1.3; }
+  .masthead .lede { margin: 10px 0 0; color: var(--sub); }
+  .seal {
+    position: absolute; right: 0; top: 0;
+    width: 62px; height: 62px;
+    border: 2px solid var(--seal); color: var(--seal);
+    font: 700 15px/1.15 var(--serif);
+    display: flex; align-items: center; justify-content: center; text-align: center;
+    transform: rotate(-6deg);
+  }
+  .meta { display: flex; justify-content: space-between; font-size: 14px; color: var(--sub); margin: 8px 0 0; }
+
+  /* ── 장 제목 ── */
+  section { margin-top: 44px; }
+  .band { display: flex; align-items: stretch; border-top: 2px solid var(--rule); border-bottom: 1px solid var(--rule); margin: 0 0 18px; }
+  .band .no { font-family: var(--serif); font-weight: 700; width: 52px; border-right: 1px solid var(--rule); display: flex; align-items: center; justify-content: center; font-size: 18px; }
+  .band h2 { margin: 0; padding: 8px 14px; font-size: 21px; letter-spacing: .04em; }
+
+  /* ── 표 ── */
+  table { width: 100%; border-collapse: collapse; }
+  .form th, .form td { border: 1px solid var(--rule); padding: 10px 14px; vertical-align: top; text-align: left; }
+  .form th { width: 9.5em; font-family: var(--serif); font-weight: 700; background: #f4f3ef; text-align: center; vertical-align: middle; letter-spacing: .06em; }
+  .form tr:first-child th, .form tr:first-child td { border-top-width: 2px; }
+  .form tr:last-child th, .form tr:last-child td { border-bottom-width: 2px; }
+  .form th:first-child, .form td:first-child { border-left: 0; }
+  .form th:last-child, .form td:last-child { border-right: 0; }
+  .form p { margin: 0; }
+  .form p + p { margin-top: 6px; }
+
+  /* ── 시작 프롬프트 ── */
+  .prompt-box { border: 2px solid var(--rule); }
+  .prompt-head { display: flex; align-items: center; gap: 12px; border-bottom: 1px solid var(--rule); padding: 12px 14px; }
+  .prompt-head .label { font-family: var(--serif); font-weight: 700; font-size: 18px; }
+  .prompt-head .size { color: var(--sub); font-size: 14px; }
+  .prompt-head .spacer { flex: 1; }
+  button.copy {
+    font: 700 16px/1 var(--sans);
+    background: var(--ink); color: #fff;
+    border: 1px solid var(--ink); border-radius: 0;
+    padding: 13px 22px; cursor: pointer;
+  }
+  button.copy:hover { background: #333; }
+  button.copy:focus-visible, a:focus-visible, summary:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+  .copied { font-size: 14px; min-width: 9em; }
+  textarea.prompt {
+    display: block; width: 100%; height: 220px; margin: 0;
+    border: 0; resize: vertical; padding: 12px 14px;
+    font: 13px/1.6 ui-monospace, "D2Coding", Menlo, Consolas, monospace;
+    color: #333; background: #fafaf8;
+  }
+  .prompt-foot { border-top: 1px solid var(--rule); padding: 8px 14px; font-size: 14px; color: var(--sub); display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+
+  /* ── 사용 순서 ── */
+  ol.steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, 1fr); border-top: 2px solid var(--rule); border-left: 1px solid var(--rule); }
+  ol.steps > li { border-right: 1px solid var(--rule); border-bottom: 1px solid var(--rule); padding: 16px 16px 18px; }
+  ol.steps > li:nth-child(n+3) { border-bottom-width: 2px; }
+  .step-no { display: inline-block; font-family: var(--serif); font-weight: 700; border: 1px solid var(--rule); width: 28px; height: 28px; line-height: 26px; text-align: center; margin-right: 8px; }
+  .steps h3 { display: inline; font-size: 18px; }
+  .steps p { margin: 10px 0 0; }
+  .shot {
+    margin-top: 14px; aspect-ratio: 16 / 10;
+    border: 1px solid var(--hair);
+    background: #fcfcfb url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath d='M0 100L100 0' stroke='%23bdbdbd' stroke-width='1' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
+    display: flex; align-items: center; justify-content: center;
+    color: #8a8a8a; font-size: 13px;
+  }
+  .shot span { background: #fcfcfb; padding: 2px 8px; }
+  .shot img { display: block; width: 100%; height: 100%; object-fit: cover; }
+
+  /* ── 문서 종류 ── */
+  .kinds td:first-child { white-space: nowrap; }
+  .say { font-family: var(--serif); }
+  .say::before { content: "“"; } .say::after { content: "”"; }
+
+  /* ── 주의 상자 ── */
+  .notice { border: 2px solid var(--rule); padding: 14px 18px; margin-top: 18px; }
+  .notice strong { font-family: var(--serif); }
+  ul.dash { margin: 6px 0 0; padding: 0; list-style: none; }
+  ul.dash li { padding-left: 1.1em; text-indent: -1.1em; }
+  ul.dash li::before { content: "- "; }
+
+  /* ── FAQ ── */
+  details { border-bottom: 1px solid var(--rule); }
+  details:first-of-type { border-top: 2px solid var(--rule); }
+  details:last-of-type { border-bottom-width: 2px; }
+  summary { cursor: pointer; list-style: none; padding: 12px 4px 12px 2.2em; position: relative; font-family: var(--serif); font-weight: 700; font-size: 17px; }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "문"; position: absolute; left: 0; top: 12px; width: 1.5em; text-align: center; border: 1px solid var(--rule); font-size: 13px; line-height: 1.6; }
+  summary::after { content: "+"; position: absolute; right: 6px; top: 10px; font-family: var(--sans); font-weight: 400; }
+  details[open] summary::after { content: "−"; }
+  details .ans { padding: 0 4px 14px 2.2em; }
+  details .ans p { margin: 0 0 6px; }
+
+  footer { margin-top: 48px; padding-top: 14px; border-top: 1px solid var(--rule); font-size: 13px; color: var(--sub); display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+
+  @media (max-width: 720px) {
+    body { font-size: 15.5px; }
+    .sheet { margin: 0; border: 0; padding: 28px 18px 32px; }
+    .masthead { text-align: left; padding-right: 64px; }
+    .masthead h1 { font-size: 25px; letter-spacing: .08em; }
+    .seal { width: 52px; height: 52px; font-size: 13px; }
+    .meta { flex-direction: column; }
+    section { margin-top: 36px; }
+    .band h2 { font-size: 19px; }
+    .form th, .form td { display: block; width: auto; border-left: 0; border-right: 0; }
+    .form th { text-align: left; border-bottom: 0; padding: 8px 10px; }
+    .form td { border-top: 1px solid var(--hair); padding: 10px 10px 12px; }
+    .form tr:first-child td { border-top-width: 1px; }
+    .form tr:last-child th { border-bottom-width: 0; }
+    .prompt-head { flex-wrap: wrap; }
+    .prompt-head .spacer { display: none; }
+    button.copy { width: 100%; padding: 15px; }
+    ol.steps { grid-template-columns: 1fr; }
+    ol.steps > li:nth-child(n+3) { border-bottom-width: 1px; }
+    ol.steps > li:last-child { border-bottom-width: 2px; }
+  }
+  @media print {
+    body { background: #fff; }
+    .sheet { margin: 0; border: 0; padding: 0; max-width: none; }
+    .prompt-box textarea, button.copy { display: none; }
+    details .ans { display: block; }
+  }
+</style>
+</head>
+<body>
+<main class="sheet">
+
+  <header class="masthead">
+    <p class="kicker">Gemini Canvas · 한/글(HWPX) 문서</p>
+    <h1>학교 문서 도우미 사용 안내</h1>
+    <p class="lede">Gemini와 대화하면서 학교 문서를 만들고, 한/글 파일(.hwpx)로 내려받습니다.</p>
+    <div class="seal" aria-hidden="true">사용<br>안내</div>
+  </header>
+  <p class="meta"><span>대상: 초·중·고 교원 (학교 Google 계정)</span><span>비용: 무료 · 설치 없음</span></p>
+
+  <!-- Ⅰ. 시작 프롬프트 -->
+  <section id="prompt" aria-labelledby="h-prompt">
+    <div class="band"><span class="no">Ⅰ</span><h2 id="h-prompt">시작 프롬프트</h2></div>
+    <p style="margin:0 0 14px">아래 단추를 눌러 복사한 뒤, Gemini 채팅창에 그대로 붙여 넣습니다. 이 글이 Gemini에게 학교 문서 도우미 역할과 문서 서식을 알려 줍니다.</p>
+    <div class="prompt-box">
+      <div class="prompt-head">
+        <span class="label">시작 프롬프트</span>
+        <span class="size" id="prompt-size"></span>
+        <span class="spacer"></span>
+        <span class="copied" id="copied" role="status" aria-live="polite"></span>
+        <button type="button" class="copy" id="copy-btn">시작 프롬프트 복사</button>
+      </div>
+      <!-- PROMPT:BEGIN (scripts/landing-sync-prompt.mjs가 landing/start.prompt.txt로 채웁니다. 직접 고치지 마세요.) -->
+<textarea class="prompt" id="prompt-text" readonly spellcheck="false" aria-label="시작 프롬프트 전문">이 대화에서 너는 한국 초·중·고 교사의 학교 문서 작성 도우미야. 문서는 Canvas에 띄우고, 나와 대화하면서 함께 다듬어.
+
+## 지금 할 일
+아래 HTML을 그대로 Canvas로 만들어 미리보기로 열어 줘. 그리고 채팅으로 "어떤 문서를 만들까요?"라고 한 줄만 물어봐.
+
+## 앞으로의 규칙
+1. 내가 문서를 말하면 Canvas 코드에서 `const DOC = ...;` 한 곳만 고쳐. import 줄, mountDoc(DOC) 줄, 주석, HTML은 한 글자도 바꾸지 마. 다른 코드나 스타일, 버튼을 덧붙이지 마.
+2. 고친 뒤 채팅에는 무엇을 바꿨는지와 내가 확인할 것(○○로 남긴 칸 등)만 두세 줄로 말해.
+3. 내가 말하지 않은 사실(시간, 장소, 금액, 이름, 주소, 전화, 누리집 주소, 영문 학교명)은 절대 지어내지 마. 본문 안이면 ○○로 남기고, 학교 정보 칸이면 빈 문자열 ""로 두고, 채팅에서 물어봐. 날짜와 요일이 안 맞으면 채팅으로 알려 줘.
+4. 학교 공문체로 쓴다. 학부모용 글은 정중하고 쉽게, 계획서·보고서는 개조식 명사형(…함, …임)으로 쓴다. 날짜는 "2026. 12. 19.(금)"처럼 쓴다.
+5. Canvas 위쪽에 빨간 안내(오류)가 뜨면, 내가 그 문장을 붙여 줄 거야. 그 내용대로 DOC를 고쳐.
+6. DOC는 아래 네 가지 형태 중 하나여야 하고, 올바른 JavaScript 객체여야 해.
+
+## DOC 형태
+### 1) 학교 서식 채우기: { kind: "양식", kit, form, values }
+- kit "가정통신문", form "가정통신문" 또는 "가정통신문_회신서"(회신서가 붙음)
+  values 칸: 학교명, 교육목표, 담당부서, 전화, 주소, 누리집, 학교영문명, 제목, 인사말, 본문, 핵심안내, 작성일, 학교장 (+ 회신서: 회신제목, 회신안내, 회신내용)
+  - 서식에는 "학부모님 안녕하십니까?"가 이미 인쇄되어 있다. 인사말에는 그 뒤에 이어질 한 문장만 쓰고, "안녕하십니까"를 다시 쓰지 않는다.
+  - 본문은 문단 사이를 빈 줄(\n\n)로 나눈다. 핵심안내는 일시·장소·제출 기한 같은 요점을 한두 줄로.
+  - 회신서에는 학년·반·번호·학생 성명·보호자 성명·서명 칸과 "학교장 귀하"가 이미 인쇄되어 있다. 회신내용에는 동의 여부 문장만 쓰고, 그런 칸을 다시 만들지 않는다.
+  - 학교장은 글자 사이를 띄어 "○ ○ 초 등 학 교 장"처럼 쓴다. 학교명을 알면 그에 맞춘다.
+- kit "회의록", form "회의록"
+  values 칸: 제목, 부서, 작성일, 작성자, 확인자, 회의명, 일시, 장소, 참석, 불참, 안건, 협의내용, 결정사항, 후속조치
+  - 내가 메모를 주면 안건·협의내용·결정사항·후속조치로 나눠 넣는다. 여러 항목은 줄바꿈(\n)과 "1. 2."로.
+- kit "학교폭력": form "사안접수보고서", "전담기구심의결과보고서", "자체해결결과보고서", "자체해결동의서", "종결동의서" (칸: 학교명, 사안번호, 작성일 등). 표시 칸은 "■"(해당) 또는 "□".
+
+### 2) 계획서·보고서: { kind: "보고서", plan: { blocks: [ ... ] } }
+블록 role과 칸:
+- {role:"표제", values:{위:"｢2026학년도 ○○｣", 아래:"○○ 운영 계획"}}  문서 맨 앞
+- {role:"날짜", text:"2026. 12."}
+- {role:"쪽나눔"}  표지 다음
+- {role:"띠", values:{번호:"Ⅰ", 제목:"추진 개요"}}  장 제목(Ⅰ, Ⅱ, Ⅲ…)
+- {role:"1단계", text:"추진 목적"}  □ 짧은 제목
+- {role:"2단계", text:"…함"}  ○ 핵심 문장
+- {role:"3단계", text:"…"}  - 세부
+- {role:"참고", text:"…"}  ※ 참고
+- {role:"일정표", rows:[{시기, 내용, 담당}, …]}
+- {role:"예산표", rows:[{항목, 산출근거, 금액, 비고}, …, {항목:"합계", 금액:"…"}]}  금액은 숫자와 쉼표
+- {role:"실적표", rows:[{구분, 계획, 실적, 비고}, …]}  결과 보고서용
+그림 블록(로고, 사진, 조직도)은 쓰지 않는다.
+
+### 3) 시험지: { kind: "시험지", markdown: `...` }
+markdown은 반드시 이 머리말로 시작한다:
+---
+양식: synthetic
+학년도: 2026
+학년: 2
+학기: 1
+차: 1
+과목: 정보
+시행: 4월 20일 (월) 2교시
+출제교사: ○○○
+만점: 100
+---
+그다음 문항:
+## 1. [5점]
+발문(부정 발문은 __밑줄__)
+:::보기
+ㄱ. …
+ㄴ. …
+:::
+① …
+*② …   ← 정답 선택지 앞에만 * 하나
+③ …
+④ …
+⑤ …
+- 자료는 :::자료 … ::: 로 감싸고, 표는 마크다운 표로 쓴다.
+- 세트 문항은 "## 3~4. 세트" 아래에 공통 지문, 그 아래 "### 3. [5점]", "### 4. [5점]".
+- 배점 합은 만점과 같아야 한다. 5지선다, 정답은 하나.
+- 시행 칸은 반드시 "4월 20일 (월) 2교시" 형식의 실제 값이어야 한다(○ 기호는 오류가 난다). 시행 날짜를 모르면 일단 그럴듯한 값 대신 채팅에서 먼저 물어보고, 답을 받은 뒤에 시험지를 만든다.
+- markdown 값은 백틱(`) 문자열로 쓰고, 안에 백틱을 쓰지 않는다.
+
+### 4) 그 밖의 일반 문서: { kind: "문서", title, paragraphs: ["문단", …] }
+
+## Canvas로 만들 HTML (이대로)
+&lt;!DOCTYPE html&gt;
+&lt;html lang="ko"&gt;
+&lt;head&gt;&lt;meta charset="utf-8"&gt;&lt;meta name="viewport" content="width=device-width,initial-scale=1"&gt;&lt;title&gt;학교 문서&lt;/title&gt;&lt;/head&gt;
+&lt;body&gt;
+&lt;script type="module"&gt;
+import { mountDoc } from "https://cdn.jsdelivr.net/gh/airmang/hwpx-web@95999395a9449c51b0558f4ab6345cf4700783b6/packages/hwpx-web/src/canvas.js";
+
+// ▼ 문서 내용: 대화에 맞춰 이 DOC 값만 고칩니다.
+const DOC = null;
+// ▲ 문서 내용 끝
+
+mountDoc(DOC);
+&lt;/script&gt;
+&lt;/body&gt;
+&lt;/html&gt;
+</textarea>
+      <!-- PROMPT:END -->
+      <div class="prompt-foot">
+        <span>복사가 안 되면 위 칸을 눌러 전체 선택(Ctrl+A, ⌘A) 후 복사하세요.</span>
+        <a href="start.prompt.txt" download>텍스트 파일로 받기</a>
+      </div>
+    </div>
+  </section>
+
+  <!-- Ⅱ. 사용 순서 -->
+  <section id="steps" aria-labelledby="h-steps">
+    <div class="band"><span class="no">Ⅱ</span><h2 id="h-steps">사용 순서</h2></div>
+    <ol class="steps">
+      <li>
+        <span class="step-no">1</span><h3>학교 계정으로 Gemini 열기</h3>
+        <p><a href="https://gemini.google.com/app" target="_blank" rel="noopener">gemini.google.com</a>에 학교 Google 계정(Workspace for Education)으로 로그인합니다. 오른쪽 위 프로필에서 학교 계정인지 확인하세요.</p>
+        <div class="shot"><span>화면 1 · Gemini 첫 화면</span></div>
+      </li>
+      <li>
+        <span class="step-no">2</span><h3>Canvas 켜고 프롬프트 붙여 넣기</h3>
+        <p>입력창 아래 <b>도구</b>에서 <b>Canvas</b>를 고른 뒤, 복사한 시작 프롬프트를 붙여 넣고 보냅니다. 오른쪽에 빈 A4 용지가 열리고 “어떤 문서를 만들까요?”라고 묻습니다.</p>
+        <div class="shot"><span>화면 2 · Canvas 선택과 빈 용지</span></div>
+      </li>
+      <li>
+        <span class="step-no">3</span><h3>말로 문서 만들기</h3>
+        <p>만들 문서를 채팅으로 말합니다. 용지에 미리보기가 채워지면 고칠 점을 이어서 말합니다. 모르는 칸은 ○○로 남겨 두고 채팅으로 되묻습니다.</p>
+        <div class="shot"><span>화면 3 · 가정통신문 미리보기</span></div>
+      </li>
+      <li>
+        <span class="step-no">4</span><h3>내려받아 한/글에서 확인</h3>
+        <p>용지 위 <b>내려받기</b> 단추를 누르면 .hwpx 파일이 내 컴퓨터에 저장됩니다. 한/글에서 열어 마지막으로 확인하고 결재·발송합니다.</p>
+        <div class="shot"><span>화면 4 · 내려받은 파일을 한/글에서 연 모습</span></div>
+      </li>
+    </ol>
+  </section>
+
+  <!-- Ⅲ. 만들 수 있는 문서 -->
+  <section id="kinds" aria-labelledby="h-kinds">
+    <div class="band"><span class="no">Ⅲ</span><h2 id="h-kinds">만들 수 있는 문서</h2></div>
+    <table class="form kinds">
+      <tr><th scope="row">가정통신문</th><td><p>학교 서식에 맞춰 채웁니다. 회신서(동의서)를 붙일 수 있습니다.</p><p class="say">12월 19일 2학년 현장체험학습 가정통신문 써 줘. 회신서도 붙여 줘</p></td></tr>
+      <tr><th scope="row">회의록</th><td><p>메모를 주면 안건, 협의 내용, 결정 사항, 후속 조치로 나눠 정리합니다.</p><p class="say">어제 학년 협의회 회의록 정리해 줘</p></td></tr>
+      <tr><th scope="row">계획서·보고서</th><td><p>표지, 장 제목, □○- 개조식, 일정표·예산표·실적표를 씁니다.</p><p class="say">디지털 수업 나눔 운영 계획서 만들어 줘</p></td></tr>
+      <tr><th scope="row">시험지</th><td><p>머리말, 5지선다 문항, 보기·자료, 세트 문항을 만듭니다. 아래 주의 사항을 꼭 읽어 주세요.</p><p class="say">정보 2단원 5지선다 10문항 시험지 만들어 줘</p></td></tr>
+      <tr><th scope="row">일반 문서</th><td><p>제목과 문단으로 된 그 밖의 문서를 만듭니다.</p></td></tr>
+    </table>
+    <div class="notice" id="exam">
+      <strong>시험지는 반드시 한/글에서 확인하세요.</strong>
+      <ul class="dash">
+        <li>Canvas 미리보기는 한/글 화면과 비슷하게 그리지만, 쪽 나눔과 단 배치, 문항이 잘리는 위치는 한/글에서 열었을 때와 다를 수 있습니다.</li>
+        <li>인쇄 전에 한/글에서 열어 쪽 수, 문항 순서, 정답 표시, 배점 합계를 직접 확인하세요.</li>
+        <li>정답과 문항 내용은 Gemini가 쓴 것이므로 교사가 검토해야 합니다.</li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- Ⅳ. 개인정보 -->
+  <section id="privacy" aria-labelledby="h-privacy">
+    <div class="band"><span class="no">Ⅳ</span><h2 id="h-privacy">개인정보와 보안</h2></div>
+    <table class="form">
+      <tr><th scope="row">문서 파일</th><td><p>한/글 파일을 만드는 엔진은 선생님의 브라우저 안에서 돌아갑니다. 만든 파일은 우리 쪽 서버로 올라가지 않습니다. 우리는 서버를 운영하지 않습니다.</p></td></tr>
+      <tr><th scope="row">채팅 내용</th><td><p>채팅에 적은 내용과 Canvas의 문서 내용은 Google Gemini로 전송됩니다. Gemini가 그 내용을 읽고 문서를 씁니다.</p></td></tr>
+      <tr><th scope="row">학교 계정</th><td><p>학교 계정(Google Workspace for Education)으로 쓴 대화는 Google이 AI 모델 학습에 쓰지 않고 사람이 검토하지 않는다고 안내하고 있습니다. 개인 Gmail 계정은 그렇지 않을 수 있으니 반드시 학교 계정을 쓰세요. <a href="https://support.google.com/a/answer/15706919?hl=ko" target="_blank" rel="noopener">Google 안내 보기</a></p></td></tr>
+      <tr><th scope="row">넣지 말 것</th><td>
+        <p>학교 계정이라도 채팅에는 다음을 적지 마세요.</p>
+        <ul class="dash">
+          <li>학생 실명, 학번과 이름을 함께 적은 명단</li>
+          <li>주민등록번호, 주소, 보호자 연락처</li>
+          <li>건강·상담·생활기록, 학교폭력 사안 같은 민감 정보</li>
+        </ul>
+        <p>이름이 필요한 칸은 ○○로 남겨 두고, 내려받은 뒤 한/글에서 직접 채우세요.</p>
+      </td></tr>
+    </table>
+  </section>
+
+  <!-- Ⅴ. 자주 묻는 질문 -->
+  <section id="faq" aria-labelledby="h-faq">
+    <div class="band"><span class="no">Ⅴ</span><h2 id="h-faq">자주 묻는 질문</h2></div>
+
+    <details>
+      <summary>돈이 들거나 설치할 것이 있나요?</summary>
+      <div class="ans"><p>없습니다. 학교 계정으로 쓸 수 있는 Gemini와 웹 브라우저만 있으면 됩니다. 프로그램 설치도 필요 없습니다.</p></div>
+    </details>
+    <details>
+      <summary>도구 메뉴에 Canvas가 보이지 않아요.</summary>
+      <div class="ans">
+        <p>학교 계정으로 로그인했는지 먼저 확인하세요. 학교 관리자가 Gemini 앱 사용을 막아 두었으면 메뉴가 보이지 않을 수 있습니다. 이때는 학교 정보 담당 선생님이나 교육청 계정 관리자에게 문의하세요.</p>
+      </div>
+    </details>
+    <details>
+      <summary>처음 열 때 용지가 늦게 나타나요.</summary>
+      <div class="ans"><p>첫 번째 미리보기 때 한/글 엔진을 브라우저로 내려받느라 몇 초 걸립니다. 같은 대화에서는 그다음부터 빨라집니다.</p></div>
+    </details>
+    <details>
+      <summary>용지 위에 빨간 안내가 떴어요.</summary>
+      <div class="ans"><p>문서 내용에 형식 오류가 있다는 뜻입니다. 빨간 안내 문장을 그대로 복사해 채팅에 붙여 넣으면 Gemini가 고칩니다.</p></div>
+    </details>
+    <details>
+      <summary>미리보기와 한/글에서 연 모습이 같은가요?</summary>
+      <div class="ans"><p>거의 같게 보이도록 엔진이 그리지만 완전히 같지는 않습니다. 특히 쪽 나눔과 표 높이가 조금 다를 수 있습니다. 최종 확인은 늘 한/글에서 해 주세요.</p></div>
+    </details>
+    <details>
+      <summary>Gemini가 날짜나 장소를 마음대로 지어내지 않나요?</summary>
+      <div class="ans"><p>시작 프롬프트는 말하지 않은 시간, 장소, 금액, 이름을 지어내지 말고 ○○로 남기라고 지시합니다. 그래도 Gemini가 틀릴 수 있으니 내려받기 전에 사실 관계를 확인하세요.</p></div>
+    </details>
+    <details>
+      <summary>만든 문서를 나중에 다시 고칠 수 있나요?</summary>
+      <div class="ans"><p>Gemini 대화 목록에서 그 대화를 다시 열면 Canvas와 함께 이어서 고칠 수 있습니다. 내려받은 .hwpx 파일은 한/글에서 직접 고치면 됩니다.</p></div>
+    </details>
+    <details>
+      <summary>휴대폰에서도 되나요?</summary>
+      <div class="ans"><p>미리보기와 대화는 되지만 화면이 좁아 불편합니다. 문서를 다듬고 내려받는 일은 PC에서 하기를 권합니다.</p></div>
+    </details>
+  </section>
+
+  <footer>
+    <span>한/글 파일 엔진: <a href="https://github.com/airmang/python-hwpx" target="_blank" rel="noopener">python-hwpx</a> (브라우저에서 실행)</span>
+    <span>한/글은 한글과컴퓨터의 상표입니다. 이 도구는 한글과컴퓨터와 관계없습니다.</span>
+  </footer>
+</main>
+
+<script>
+(() => {
+  const ta = document.getElementById("prompt-text");
+  const btn = document.getElementById("copy-btn");
+  const msg = document.getElementById("copied");
+  const size = document.getElementById("prompt-size");
+  size.textContent = ta.value.length.toLocaleString("ko-KR") + "자";
+  let timer;
+  const say = (text) => {
+    msg.textContent = text;
+    clearTimeout(timer);
+    timer = setTimeout(() => { msg.textContent = ""; }, 4000);
+  };
+  btn.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(ta.value);
+      say("복사했습니다.");
+    } catch {
+      ta.focus();
+      ta.select();
+      const ok = document.execCommand && document.execCommand("copy");
+      say(ok ? "복사했습니다." : "칸을 선택해 두었습니다. Ctrl+C로 복사하세요.");
+    }
+  });
+})();
+</script>
+</body>
+</html>
