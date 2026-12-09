@@ -57,6 +57,11 @@ export async function loadHwpx(o = {}) {
     await micropip.install(`${w.name}==${w.version}`, { deps: false });
   }
 
+  for (const patch of VERSIONS.patches || []) {
+    const file = py.runPython(`import importlib.util as u; u.find_spec("${patch.module}").origin`);
+    py.FS.writeFile(file, await fetchBytes(patch.url));
+  }
+
   say(2);
   const base = (o.schoolBase || defaultSchoolBase()).replace(/\/?$/, "/");
   const layout = o.schoolLayout || (base.includes("/gh/airmang/hwpx-school@") ? "repo" : "package");

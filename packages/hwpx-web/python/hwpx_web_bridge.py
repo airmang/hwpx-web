@@ -81,64 +81,12 @@ def read_text(path: str, limit: int = 20000) -> dict:
     return {"text": text[:limit], "chars": len(text), "valid": d.validate().ok}
 
 
-# Font stacks for the preview. School PCs with 한/글 have 함초롬 fonts installed, so the real face is
-# tried first; web fonts with similar shape are the fallback elsewhere.
-_SERIF = "'함초롬바탕', 'HCR Batang', '한컴바탕', 'Nanum Myeongjo', 'Noto Serif KR', serif"
-_SANS = "'함초롬돋움', 'HCR Dotum', '맑은 고딕', 'Malgun Gothic', 'Nanum Gothic', 'Noto Sans KR', sans-serif"
-_SERIF_HINTS = ("바탕", "명조", "Batang", "Myeongjo", "궁서", "신명", "태명조", "견명조")
-
-
-def _font_stack(face: str | None) -> str | None:
-    if not face:
-        return None
-    base = _SERIF if any(k in face for k in _SERIF_HINTS) else _SANS
-    return f"'{face}', {base}"
-
-
-_preview_patched = False
-
-
-def _patch_preview_fonts() -> None:
-    """The engine preview draws every run in one sans font; add each run's Hangul face (charPr fontRef)."""
-    global _preview_patched
-    if _preview_patched:
-        return
-    from hwpx_automation.preview import layout_preview as lp
-
-    orig_collect, orig_css = lp._collect_style_maps, lp._character_css
-
-    def collect(header):
-        styles = orig_collect(header)
-        if header is None:
-            return styles
-        faces = {}
-        for ff in header.findall(f".//{lp._HH}fontface"):
-            if ff.get("lang") == "HANGUL":
-                faces = {f.get("id"): f.get("face") for f in ff.findall(f"{lp._HH}font")}
-        for node in header.findall(f".//{lp._HH}charPr"):
-            ref = node.find(f"{lp._HH}fontRef")
-            char = styles["char"].get(node.get("id", ""))
-            if char is not None and ref is not None:
-                char["font_face"] = faces.get(ref.get("hangul"))
-        return styles
-
-    def css(char, *, extended):
-        out = orig_css(char, extended=extended)
-        stack = _font_stack(char.get("font_face"))
-        if not stack:
-            return out
-        return f"{out}; font-family: {stack}" if out else f"font-family: {stack}"
-
-    lp._collect_style_maps, lp._character_css = collect, css
-    _preview_patched = True
-
-
 def preview_pages(path: str, title: str = "문서") -> dict:
     """Engine layout preview of a real .hwpx file (python-hwpx-automation), one HTML document per page.
 
     Page and line breaks are the engine's estimate of Hancom's; the tier/badge say so honestly.
     """
-    _patch_preview_fonts()
+    # Fonts per run come from the pinned layout_preview (see src/versions.js patches).
     from hwpx_automation.preview import render_layout_preview
 
     p = render_layout_preview(Path(path).read_bytes(), mode="pages", title=title)

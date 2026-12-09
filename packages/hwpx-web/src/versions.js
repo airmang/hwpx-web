@@ -7,6 +7,15 @@ export const VERSIONS = {
     { name: "et-xmlfile", version: "2.0.0", feature: "form" },
     { name: "openpyxl", version: "3.1.5", feature: "form" },
   ],
+  // Single modules replaced after install, pinned by commit (fixes not yet in a release).
+  patches: [
+    {
+      // python-hwpx-automation preview renderer: Hancom-fidelity fixes (inline tables seated on their line,
+      // header/footer pictures, per-run fonts). Drop when a release includes it.
+      module: "hwpx_automation.preview.layout_preview",
+      url: "https://cdn.jsdelivr.net/gh/airmang/python-hwpx-automation@7227786a6d07737f03d093eaad74515925cc17e6/src/hwpx_automation/preview/layout_preview.py",
+    },
+  ],
   pyodidePackages: { base: ["micropip", "lxml", "pydantic"], exam: ["pillow"] },
 };
 export const PYODIDE_BASE = `https://cdn.jsdelivr.net/pyodide/v${VERSIONS.pyodide}/full/`;
