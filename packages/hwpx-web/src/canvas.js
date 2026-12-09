@@ -3,6 +3,7 @@
 // The teacher shapes the document by chatting with Gemini; Gemini only rewrites the DOC object.
 // This screen shows the document as paper and offers the .hwpx download. No menus, no forms.
 import { loadHwpx } from "./engine.js";
+import { askGemini } from "./gemini.js";
 import { VERSIONS } from "./versions.js";
 import { h, injectStyles, toast } from "./ui.js";
 
@@ -184,6 +185,61 @@ async function keepGet(열쇠) {
   } catch (e) { console.warn("[hwpx-web] keep get failed", e); return null; }
 }
 
+// A "방" (room) is a long random string Gemini writes into the Canvas code once per chat and keeps.
+// It names this chat's slots in the keep page and is the key that encrypts them, so a teacher can
+// drop a file and then just say the edit in chat: no copy, no paste. Slot ids start with "r", which
+// the keep page serves only to Gemini Canvas frames.
+const enc8 = (s) => new TextEncoder().encode(s);
+async function roomOf(방) {
+  if (typeof 방 !== "string" || 방.length < 16) return null;
+  const idBytes = new Uint8Array(await crypto.subtle.digest("SHA-256", enc8(`hwpx-web/room-id/${방}`)));
+  const raw = new Uint8Array(await crypto.subtle.digest("SHA-256", enc8(`hwpx-web/room-key/${방}`)));
+  return { id: "r" + b64u.enc(idBytes.slice(0, 16)), raw };
+}
+async function sealPut(id, raw, meta, bytes) {
+  const box = await keepBox(); if (!box) return false;
+  const key = await crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["encrypt"]);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const m = enc8(JSON.stringify(meta));
+  const plain = new Uint8Array(4 + m.length + bytes.length);
+  new DataView(plain.buffer).setUint32(0, m.length); plain.set(m, 4); plain.set(bytes, 4 + m.length);
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, plain));
+  const data = new Uint8Array(12 + ct.length); data.set(iv); data.set(ct, 12);
+  return (await box.put(id, data.buffer)).ok;
+}
+async function sealGet(id, raw) {
+  try {
+    const box = await keepBox(); if (!box) return null;
+    const r = await box.get(id); if (!r.ok || !r.data) return null;
+    const data = new Uint8Array(r.data);
+    const key = await crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["decrypt"]);
+    const plain = new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv: data.slice(0, 12) }, key, data.slice(12)));
+    const n = new DataView(plain.buffer).getUint32(0);
+    return { meta: JSON.parse(new TextDecoder().decode(plain.slice(4, 4 + n))), bytes: plain.slice(4 + n) };
+  } catch (e) { console.warn("[hwpx-web] keep get failed", e); return null; }
+}
+const roomPut = async (room, slot, meta, bytes) => { try { return await sealPut(room.id + slot, room.raw, meta, bytes); } catch (e) { console.warn("[hwpx-web] keep put failed", e); return false; } };
+const roomGet = (room, slot) => sealGet(room.id + slot, room.raw);
+
+// The in-app Gemini call (Canvas supplies the teacher's own access) turns the teacher's words into
+// edits on the numbered outline. Only the outline text is sent, the same text the chat would see.
+const EDIT_SYSTEM = `너는 한국 학교 한글 문서를 고치는 도우미다. 문서의 글 목록이 한 줄에 "[번호] 자리: 글" 꼴로 주어진다.
+요청대로 고칠 자리를 찾아 JSON으로만 답한다.
+- 고쳐쓰기: 고칠 자리마다 { 번호, 글 }. 글은 그 자리의 새 글 전체다. 번호는 [ ] 안의 글자 그대로.
+- 바꾸기: 같은 말이 여러 자리에 있어 한꺼번에 바꿀 때만 { 찾기, 바꿀글 }. 고쳐쓰기로 바꾼 자리는 바꾸기에 다시 넣지 않는다.
+- 못함: 문서에 그런 자리가 없거나 정보가 모자라 못 고친 요청을 한국어 한 줄씩.
+요청에 없는 곳은 바꾸지 않고, 요청에 없는 사실(날짜, 이름, 숫자 등)은 지어내지 않는다. 원래 글의 말투와 꼴(번호, 띄어쓰기, 날짜 쓰는 법)을 따른다.`;
+const EDIT_SCHEMA = { type: "OBJECT", properties: {
+  고쳐쓰기: { type: "ARRAY", items: { type: "OBJECT", properties: { 번호: { type: "STRING" }, 글: { type: "STRING" } }, required: ["번호", "글"] } },
+  바꾸기: { type: "ARRAY", items: { type: "OBJECT", properties: { 찾기: { type: "STRING" }, 바꿀글: { type: "STRING" } }, required: ["찾기", "바꿀글"] } },
+  못함: { type: "ARRAY", items: { type: "STRING" } } }, required: ["고쳐쓰기", "바꾸기", "못함"] };
+async function planEdits(outline, asks) {
+  const r = await askGemini(`## 문서의 글\n${outline}\n\n## 요청 (차례대로)\n${asks.map((a, i) => `${i + 1}. ${a}`).join("\n")}`, { system: EDIT_SYSTEM, schema: EDIT_SCHEMA });
+  const changes = {};
+  for (const c of r.고쳐쓰기 || []) if (c && c.번호) changes[String(c.번호).replace(/^\[|\]$/g, "")] = String(c.글 ?? "");
+  return { changes, replace: (r.바꾸기 || []).filter((x) => x && x.찾기), cannot: (r.못함 || []).filter(Boolean) };
+}
+
 function dropZone(text, onFile) {
   const input = h("input", { type: "file", accept: ".hwp,.hwpx", style: { display: "none" } });
   const z = h("div", { class: "dc-drop", role: "button", tabindex: "0" }, h("b", null, text), "한글 파일(.hwp, .hwpx)을 여기에 끌어다 놓거나 눌러서 고르세요. 파일은 이 화면 안에서만 열려요.", input);
@@ -214,9 +270,11 @@ const stem = (n) => String(n || "문서").replace(/\.(hwpx?|HWPX?)$/, "");
  *   { kind:"학습지", 학교:"○○고등학교", 교사:"김○○", 과목:"정보", markdown:"---\nkit: standard\ntitle: ...\n---\n\n## ..." }
  *   { kind:"수행평가", markdown:"---\nkit: standard\ntitle: ...\ntotal: 10\n---\n\n## 발문 {3점} ..." }
  *   { kind:"문서", title:"...", paragraphs:["..."] }
+ *   { kind:"고치기", 요청:["학교명을 과천중학교로", "2025를 2026으로"] }   (file dropped in this chat; needs 방)
  *   { kind:"고치기", 파일:"작년.hwp", 열쇠:"…", 고쳐쓰기:{ "s0p3": "새 글" }, 바꾸기:[{ 찾기:"2025", 바꿀글:"2026" }] }
  */
-export async function mountDoc(DOC, { root = document.body } = {}) {
+export async function mountDoc(DOC, { root = document.body, 방 = "" } = {}) {
+  const room = await roomOf(방);
   injectStyles();
   const s = document.createElement("style");
   s.textContent = DOC_CSS;
@@ -257,6 +315,14 @@ export async function mountDoc(DOC, { root = document.body } = {}) {
       await tick();
       const r = hwpx.openFile(f.bytes, `${stem(f.name)}.hwpx`);
       showPages(pages, hwpx.previewPages(r.bytes, f.name));
+      if (r.converted) note("한글 97~2022(.hwp) 파일을 .hwpx로 바꿔 열었어요. 내려받는 파일은 .hwpx예요.", "info");
+      actions.replaceChildren(saveLink(r.bytes, `${stem(f.name)}.hwpx`, ".hwpx로 내려받기"));
+      if (room && await roomPut(room, "o", { name: f.name }, r.bytes)) {
+        await roomPut(room, "c", { name: f.name, applied: [] }, new Uint8Array(0));
+        notes.prepend(h("div", { class: "hw-note ok" }, h("b", null, "이제 채팅창에 고칠 내용을 말하세요. "), "예: “학교명을 과천중학교로 바꿔 줘”, “2025를 2026으로 모두 바꿔 줘”. 파일은 이 브라우저 안에만 있어요."));
+        ready(hwpx);
+        return;
+      }
       const 열쇠 = await keepPut(f);
       const keyPart = 열쇠 ? `, 열쇠: ${JSON.stringify(열쇠)}` : "";
       const ask = `Canvas에 내 파일 "${f.name}"을 열었어. 아래는 그 글이야. 고칠 때는 DOC를 { kind: "고치기", 파일: ${JSON.stringify(f.name)}${keyPart}, 고쳐쓰기: { "[ ] 안의 번호": "새 글" }, 바꾸기: [{ 찾기: "…", 바꿀글: "…" }] } 로 써 줘.${열쇠 ? " 열쇠 값은 한 글자도 바꾸지 말고 매번 그대로 둬." : ""}\n\n${r.outline}${r.complete ? "" : "\n…(글이 길어 앞부분만)"}`;
@@ -277,8 +343,6 @@ export async function mountDoc(DOC, { root = document.body } = {}) {
       box.hidden = true;
       notes.append(h("div", { class: "dc-copy" }, h("button", { class: "hw-btn primary", type: "button", onclick: copy }, "글 복사"),
         h("span", null, "‘글 복사’를 누르고 채팅창에 붙여 넣은 뒤, 고칠 내용을 말씀하세요.")), h("div", { class: "dc-copy" }, box));
-      if (r.converted) note("한글 97~2022(.hwp) 파일을 .hwpx로 바꿔 열었어요. 내려받는 파일은 .hwpx예요.", "info");
-      actions.replaceChildren(saveLink(r.bytes, `${stem(f.name)}.hwpx`, ".hwpx로 내려받기"));
       ready(hwpx);
     } catch (e) { fail(e); }
   };
@@ -287,6 +351,52 @@ export async function mountDoc(DOC, { root = document.body } = {}) {
     pages.append(h("div", { class: "dc-empty" }, h("div", null, h("h1", null, "어떤 문서를 만들까요?"), h("p", { class: "m" }, "아래 채팅창에 말하면 이 자리에 실제 한글 문서가 그려져요."),
       h("ul", null, ["12월 19일 2학년 현장체험학습 가정통신문 써 줘. 회신서도 붙여 줘", "디지털 수업 나눔 운영 계획서 만들어 줘", "정보 2단원 5지선다 10문항 시험지 만들어 줘", "어제 학년 협의회 회의록 정리해 줘"].map((t) => h("li", null, `“${t}”`))),
       dropZone("작년 문서나 받은 양식을 고칠 때", openOwn))));
+    return;
+  }
+
+  const asks = [].concat(DOC?.요청 || []).map(String).filter((x) => x.trim());
+  if (kind === "고치기" && asks.length) {
+    st.textContent = "파일 찾는 중";
+    const orig = room && await roomGet(room, "o");
+    if (!orig) {
+      st.textContent = "";
+      pages.replaceChildren(h("div", { class: "dc-empty" }, h("div", null, h("h1", null, "고칠 파일을 놓아 주세요"),
+        h("p", { class: "m" }, "아래에 파일을 놓은 뒤, 채팅창에 고칠 내용을 한 번 더 말해 주세요."), dropZone("고칠 파일", openOwn))));
+      return;
+    }
+    pages.replaceChildren(h("div", { class: "dc-wait" }, "문서를 고치는 중이에요"));
+    try {
+      const hwpx = await loadHwpx({ features: [], onProgress: (p) => { st.textContent = p.label; } });
+      const name = `${stem(orig.meta.name)}_고침.hwpx`;
+      // Edits already made in this chat are kept as a file; only new requests go to Gemini, so
+      // earlier edits never change under the teacher. If the list was rewritten, start over.
+      const cur = await roomGet(room, "c");
+      const done = cur && cur.meta.name === orig.meta.name && Array.isArray(cur.meta.applied) && cur.bytes.length
+        && cur.meta.applied.length <= asks.length && cur.meta.applied.every((a, i) => a === asks[i]) ? cur : null;
+      let bytes = done ? done.bytes : orig.bytes;
+      const todo = asks.slice(done ? done.meta.applied.length : 0);
+      const cannot = [...(done?.meta.cannot || [])];
+      let report = {};
+      if (todo.length) {
+        st.textContent = "고칠 자리 찾는 중";
+        await tick();
+        const outline = hwpx.openFile(bytes, "고칠.hwpx").outline;
+        const plan = await planEdits(outline, todo);
+        report = hwpx.editFile(bytes, { changes: plan.changes, replace: plan.replace, name });
+        bytes = report.bytes;
+        cannot.push(...plan.cannot);
+        await roomPut(room, "c", { name: orig.meta.name, applied: asks, cannot }, bytes);
+      }
+      st.textContent = "미리보기 그리는 중";
+      await tick();
+      showPages(pages, hwpx.previewPages(bytes, name));
+      actions.replaceChildren(saveLink(bytes, name, "고친 문서 내려받기", "primary"));
+      if (cannot.length) note(`이건 고치지 못했어요: ${cannot.join(" / ")}. 채팅에서 어느 자리인지 더 자세히 말해 주세요.`);
+      if (report.not_found?.length) note(`이 말은 문서에서 찾지 못했어요: ${report.not_found.join(", ")}`);
+      if (report.overflow?.length) note(`글이 길어 칸을 넘칠 수 있어요: ${report.overflow.join(", ")}`);
+      note("미리보기는 엔진이 실제 파일을 그린 화면이에요. 쪽·줄 나눔은 추정이라 한/글과 조금 다를 수 있어요.", "info");
+      ready(hwpx);
+    } catch (e) { fail(e); }
     return;
   }
 
