@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><title>hwpx-web keep</title>
+<meta name="robots" content="noindex">
+</head><body>
+<!--
+  hwpx-web keep: a tiny in-browser box for the Gemini Canvas app.
+  Gemini re-runs a Canvas app in a fresh sandbox origin on every edit, so the app's own storage is
+  empty each time. This page always has the same origin, so when the app embeds it, its IndexedDB
+  is the same across runs (storage is keyed by the top-level site, gemini.google.com, plus this origin).
+  It stores only what the app sends: an AES-GCM encrypted file under a random id. The key never comes
+  here; it stays in the conversation (the DOC). Nothing is sent over the network. Entries expire.
+-->
+<script>
+"use strict";
+const TTL = 24 * 3600 * 1000, MAX = 5, MAX_BYTES = 30e6;
+function db() {
+  return new Promise((res, rej) => {
+    const r = indexedDB.open("hwpx-web-keep", 1);
+    r.onupgradeneeded = () => r.result.createObjectStore("box");
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+  });
+}
+function tx(mode, fn) {
+  return db().then((d) => new Promise((res, rej) => {
+    const t = d.transaction("box", mode), s = t.objectStore("box");
+    let out; const r = fn(s); if (r) r.onsuccess = () => { out = r.result; };
+    t.oncomplete = () => res(out); t.onerror = () => rej(t.error);
+  }));
+}
+async function prune() {
+  const all = (await tx("readonly", (s) => s.getAll())) || [];
+  const keys = (await tx("readonly", (s) => s.getAllKeys())) || [];
+  const now = Date.now();
+  const rows = keys.map((k, i) => ({ k, at: all[i] && all[i].at || 0 })).sort((a, b) => b.at - a.at);
+  const drop = rows.filter((r, i) => now - r.at > TTL || i >= MAX).map((r) => r.k);
+  if (drop.length) await tx("readwrite", (s) => { drop.forEach((k) => s.delete(k)); });
+}
+addEventListener("message", async (e) => {
+  const m = e.data;
+  if (!m || m.hwpxKeep !== 1 || typeof m.id !== "string" || !/^[A-Za-z0-9_-]{8,64}$/.test(m.id)) return;
+  const reply = (o) => e.source && e.source.postMessage(Object.assign({ hwpxKeep: 1, seq: m.seq }, o), e.origin === "null" ? "*" : e.origin);
+  try {
+    if (m.op === "put" && m.data instanceof ArrayBuffer && m.data.byteLength <= MAX_BYTES) {
+      await tx("readwrite", (s) => s.put({ at: Date.now(), data: m.data }, m.id));
+      await prune();
+      reply({ ok: true });
+    } else if (m.op === "get") {
+      await prune();
+      const v = await tx("readonly", (s) => s.get(m.id));
+      reply({ ok: true, data: v ? v.data : null });
+    } else if (m.op === "del") {
+      await tx("readwrite", (s) => s.delete(m.id));
+      reply({ ok: true });
+    } else reply({ ok: false });
+  } catch (err) { reply({ ok: false, error: String(err) }); }
+});
+parent.postMessage({ hwpxKeep: 1, ready: true }, "*");
+</script>
+</body></html>

@@ -3,6 +3,7 @@
 // The teacher shapes the document by chatting with Gemini; Gemini only rewrites the DOC object.
 // This screen shows the document as paper and offers the .hwpx download. No menus, no forms.
 import { loadHwpx, download } from "./engine.js";
+import { VERSIONS } from "./versions.js";
 import { h, injectStyles, toast } from "./ui.js";
 
 const DOC_CSS = `
@@ -101,25 +102,79 @@ function idb() {
     r.onerror = () => rej(r.error);
   });
 }
-// Gemini re-runs the Canvas code in a fresh sandbox origin on every edit, so origin-bound storage
-// (IndexedDB, localStorage, OPFS) is empty on the next run. window.name belongs to the frame, not the
-// origin, and survives navigations of the same frame; keep a copy there too.
-const NAME_TAG = "hwpx-web:file:";
-function toB64(u8) { let s = ""; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); }
-function fromB64(b) { const s = atob(b); const u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; }
-function nameSave(f) { try { if (f.bytes.length < 6e6) window.name = NAME_TAG + JSON.stringify({ name: f.name, b64: toB64(f.bytes) }); } catch { /* ignore */ } }
-function nameLoad() { try { if (window.name.startsWith(NAME_TAG)) { const o = JSON.parse(window.name.slice(NAME_TAG.length)); return { name: o.name, bytes: fromB64(o.b64) }; } } catch { /* ignore */ } return null; }
 async function saveFile(f) {
   memFile = f;
-  nameSave(f);
   try { const db = await idb(); await new Promise((res, rej) => { const t = db.transaction(STORE.os, "readwrite"); t.objectStore(STORE.os).put(f, STORE.key); t.oncomplete = res; t.onerror = () => rej(t.error); }); } catch { /* storage blocked: memory only */ }
 }
 async function loadFile() {
   if (memFile) return memFile;
-  const byName = nameLoad();
-  if (byName) { console.info("[hwpx-web] file restored from window.name", location.origin); return (memFile = byName); }
-  console.info("[hwpx-web] no file in window.name", location.origin, (window.name || "").slice(0, 20));
   try { const db = await idb(); return await new Promise((res) => { const r = db.transaction(STORE.os).objectStore(STORE.os).get(STORE.key); r.onsuccess = () => res(r.result || null); r.onerror = () => res(null); }); } catch { return null; }
+}
+
+
+// Gemini re-runs the Canvas app in a new iframe with a new random origin on every edit (and on
+// expand), so the app's own storage is always empty. A small page at a fixed address (VERSIONS.keep),
+// embedded hidden, has the same storage on every run. The file is encrypted here (AES-GCM); the
+// key ("열쇠") is never sent there. It goes into the conversation via DOC, so only this chat can open it.
+const b64u = { enc: (u8) => btoa(String.fromCharCode(...u8)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""),
+  dec: (s) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((s.length + 3) % 4)), (c) => c.charCodeAt(0)) };
+let keepP = null;
+function keepBox() {
+  if (keepP) return keepP;
+  keepP = new Promise((res) => {
+    if (!VERSIONS.keep) return res(null);
+    const f = document.createElement("iframe");
+    f.src = VERSIONS.keep;
+    f.title = "hwpx-web keep";
+    f.style.cssText = "position:absolute;width:1px;height:1px;border:0;left:-9999px;top:0";
+    f.setAttribute("aria-hidden", "true");
+    const origin = new URL(VERSIONS.keep).origin;
+    let seq = 0;
+    const waits = new Map();
+    const done = setTimeout(() => res(null), 6000);
+    addEventListener("message", (e) => {
+      if (e.origin !== origin || !e.data || e.data.hwpxKeep !== 1) return;
+      if (e.data.ready) { clearTimeout(done); res(api); return; }
+      const w = waits.get(e.data.seq); if (w) { waits.delete(e.data.seq); w(e.data); }
+    });
+    const call = (msg, transfer) => new Promise((ok) => {
+      const n = ++seq; waits.set(n, ok);
+      f.contentWindow.postMessage({ hwpxKeep: 1, seq: n, ...msg }, origin, transfer || []);
+      setTimeout(() => { if (waits.delete(n)) ok({ ok: false }); }, 8000);
+    });
+    const api = { put: (id, data) => call({ op: "put", id, data }, [data]), get: (id) => call({ op: "get", id }) };
+    document.body.appendChild(f);
+  });
+  return keepP;
+}
+async function keepPut(f) {
+  try {
+    const box = await keepBox(); if (!box) return null;
+    const id = b64u.enc(crypto.getRandomValues(new Uint8Array(12)));
+    const raw = crypto.getRandomValues(new Uint8Array(32));
+    const key = await crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["encrypt"]);
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const name = new TextEncoder().encode(f.name);
+    const plain = new Uint8Array(2 + name.length + f.bytes.length);
+    plain[0] = name.length >> 8; plain[1] = name.length & 255; plain.set(name, 2); plain.set(f.bytes, 2 + name.length);
+    const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, plain));
+    const data = new Uint8Array(12 + ct.length); data.set(iv); data.set(ct, 12);
+    const r = await box.put(id, data.buffer);
+    return r.ok ? `${id}.${b64u.enc(raw)}` : null;
+  } catch (e) { console.warn("[hwpx-web] keep put failed", e); return null; }
+}
+async function keepGet(열쇠) {
+  try {
+    const [id, k] = String(열쇠 || "").split(".");
+    if (!id || !k) return null;
+    const box = await keepBox(); if (!box) return null;
+    const r = await box.get(id); if (!r.ok || !r.data) return null;
+    const data = new Uint8Array(r.data);
+    const key = await crypto.subtle.importKey("raw", b64u.dec(k), "AES-GCM", false, ["decrypt"]);
+    const plain = new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv: data.slice(0, 12) }, key, data.slice(12)));
+    const n = (plain[0] << 8) | plain[1];
+    return { name: new TextDecoder().decode(plain.slice(2, 2 + n)), bytes: plain.slice(2 + n) };
+  } catch (e) { console.warn("[hwpx-web] keep get failed", e); return null; }
 }
 
 function dropZone(text, onFile) {
@@ -150,7 +205,7 @@ const stem = (n) => String(n || "문서").replace(/\.(hwpx?|HWPX?)$/, "");
  *   { kind:"보고서", plan:{ blocks:[...] } }
  *   { kind:"시험지", markdown:"---\n...\n---\n\n## 1. [5점] ..." }
  *   { kind:"문서", title:"...", paragraphs:["..."] }
- *   { kind:"고치기", 파일:"작년.hwp", 고쳐쓰기:{ "s0p3": "새 글" }, 바꾸기:[{ 찾기:"2025", 바꿀글:"2026" }] }
+ *   { kind:"고치기", 파일:"작년.hwp", 열쇠:"…", 고쳐쓰기:{ "s0p3": "새 글" }, 바꾸기:[{ 찾기:"2025", 바꿀글:"2026" }] }
  */
 export async function mountDoc(DOC, { root = document.body } = {}) {
   injectStyles();
@@ -193,7 +248,9 @@ export async function mountDoc(DOC, { root = document.body } = {}) {
       await tick();
       const r = hwpx.openFile(f.bytes, `${stem(f.name)}.hwpx`);
       showPages(pages, hwpx.previewPages(r.bytes, f.name));
-      const ask = `Canvas에 내 파일 "${f.name}"을 열었어. 아래는 그 글이야. 고칠 때는 DOC를 { kind: "고치기", 파일: ${JSON.stringify(f.name)}, 고쳐쓰기: { "[ ] 안의 번호": "새 글" }, 바꾸기: [{ 찾기: "…", 바꿀글: "…" }] } 로 써 줘.\n\n${r.outline}${r.complete ? "" : "\n…(글이 길어 앞부분만)"}`;
+      const 열쇠 = await keepPut(f);
+      const keyPart = 열쇠 ? `, 열쇠: ${JSON.stringify(열쇠)}` : "";
+      const ask = `Canvas에 내 파일 "${f.name}"을 열었어. 아래는 그 글이야. 고칠 때는 DOC를 { kind: "고치기", 파일: ${JSON.stringify(f.name)}${keyPart}, 고쳐쓰기: { "[ ] 안의 번호": "새 글" }, 바꾸기: [{ 찾기: "…", 바꿀글: "…" }] } 로 써 줘.${열쇠 ? " 열쇠 값은 한 글자도 바꾸지 말고 매번 그대로 둬." : ""}\n\n${r.outline}${r.complete ? "" : "\n…(글이 길어 앞부분만)"}`;
       // Gemini's Canvas frame has no clipboard-write permission and no modals, so the async clipboard
       // API and prompt() both fail silently there. Copy from a real textarea (execCommand works on a
       // click), and leave it on screen, selected, in case the copy is still refused.
@@ -244,7 +301,8 @@ export async function mountDoc(DOC, { root = document.body } = {}) {
         ready(hwpx);
       } catch (e) { fail(e); }
     };
-    const f = await loadFile();
+    st.textContent = "파일 찾는 중";
+    const f = (DOC.열쇠 && await keepGet(DOC.열쇠)) || await loadFile();
     if (f && (!DOC.파일 || f.name === DOC.파일)) { run(f); return; }
     st.textContent = "";
     pages.replaceChildren(h("div", { class: "dc-empty" }, h("div", null, h("h1", null, "고칠 파일을 한 번 더 놓아 주세요"),
