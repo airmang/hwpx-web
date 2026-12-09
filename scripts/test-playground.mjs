@@ -5,8 +5,9 @@ import { chromium } from "playwright";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { tmpdir } from "node:os";
 
-const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
+const ROOT = path.dirname(import.meta.dirname);
 const args = process.argv.slice(2);
 const ALL = args.includes("--all-examples");
 const SHOTS = args.includes("--shots") ? path.resolve(args[args.indexOf("--shots") + 1]) : null;
@@ -16,7 +17,8 @@ let server;
 let BASE = process.env.BASE;
 if (!BASE) {
   BASE = "http://127.0.0.1:8770";
-  server = spawn("python3", ["scripts/serve.py", "8770", "dist/playground"], { cwd: ROOT, stdio: "ignore" });
+  server = spawn(process.platform === "win32" ? "python" : "python3", ["scripts/serve.py", "8770", "dist/playground"], { cwd: ROOT, stdio: "ignore", windowsHide: true });
+  process.on("exit", () => server.kill());
   await new Promise((r) => setTimeout(r, 800));
 }
 
@@ -49,9 +51,19 @@ const previewText = () => page.evaluate(() => [...document.querySelectorAll("#pa
 
 // 1. boot
 const t0 = Date.now();
-await page.goto(BASE + "/");
+let resumeBoot;
+const pausedBoot = new Promise((resolve) => { resumeBoot = resolve; });
+await page.route("**/config.json", async (route) => { await pausedBoot; await route.continue(); }, { times: 1 });
+await page.goto(BASE + "/", { waitUntil: "domcontentloaded" });
+await page.waitForFunction(() => window.playground);
+await page.setInputFiles("#file", FIXTURE);
+await page.waitForFunction(() => window.playground.state.input);
+resumeBoot();
 await page.waitForFunction(() => window.playground?.state.booted, null, { timeout: 120000 });
 check("boot", true, `${((Date.now() - t0) / 1000).toFixed(1)} s, ${await page.locator("#v-hwpx").innerText()} · ${await page.locator("#v-auto").innerText()} · ${await page.locator("#v-py").innerText()}`);
+await page.waitForFunction(() => !document.querySelector("#run").disabled);
+check("file opened during boot is previewed", await page.locator("#doc-name").textContent() === path.basename(FIXTURE)
+  && (await page.locator("#pages iframe").count()) > 0);
 const nExamples = await page.locator("#examples option").count();
 check("examples listed", nExamples > 50, `${nExamples - 1} examples`);
 
@@ -89,7 +101,7 @@ await page.waitForFunction(() => window.playground.state.current === "고친_문
 await waitIdle();
 check("edit opened file (INPUT)", (await consoleText()).includes("저장했습니다: 고친_문서.hwpx"));
 const [dl] = await Promise.all([page.waitForEvent("download"), page.click("#download")]);
-const dlPath = path.join(fs.mkdtempSync("/tmp/pg-"), dl.suggestedFilename());
+const dlPath = path.join(fs.mkdtempSync(path.join(tmpdir(), "pg-")), dl.suggestedFilename());
 await dl.saveAs(dlPath);
 const head = fs.readFileSync(dlPath).subarray(0, 4).toString("binary");
 check("download result", head === "PK\x03\x04" && dl.suggestedFilename() === "고친_문서.hwpx", `${dl.suggestedFilename()} ${fs.statSync(dlPath).size} B`);
@@ -145,12 +157,20 @@ if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "4_마크다운_보고
 await page.evaluate(() => window.playground.setCode("print('공유 링크 시험 — 한글')\n"));
 await ctx.grantPermissions(["clipboard-read", "clipboard-write"]);
 await page.click("#share");
-await page.waitForTimeout(300);
-const url = page.url();
+await page.waitForFunction(() => document.querySelector("#console").textContent.includes("링크를 복사했습니다"));
+const url = await page.evaluate(() => navigator.clipboard.readText());
+check("sharing leaves the editor URL intact", !new URL(page.url()).hash);
+await page.evaluate(() => window.playground.setCode("print('edited after sharing')"));
+await page.reload();
+await page.waitForFunction(() => window.playground?.getCode().includes("edited after sharing"));
+await page.waitForFunction(() => !document.querySelector("#run").disabled);
 const p2 = await ctx.newPage();
 await p2.goto(url);
 await p2.waitForFunction(() => window.playground?.getCode().includes("공유 링크 시험"), null, { timeout: 20000 });
-check("share link restores code", true);
+await p2.evaluate(() => window.playground.setCode("print('edited after opening')"));
+await p2.reload();
+await p2.waitForFunction(() => window.playground?.getCode().includes("edited after opening"));
+check("share link restores code once and preserves later edits", true);
 await p2.close();
 
 // 8. every runnable example of the python-hwpx manuals

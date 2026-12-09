@@ -28,8 +28,23 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: bash scripts/setup.sh
       - run: bash scripts/compat.sh ${{ github.event.inputs.limit || '60' }}
+      - run: npm run playground:build
+      - run: npm run playground:test
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: compat-out
           path: out/
+
+  canvas:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run canvas:build
+      - run: npm run canvas:test

@@ -39,6 +39,9 @@ npm run playground:serve      # http://127.0.0.1:8770/  (_headers의 CSP·CORS�
 CHROME=/usr/bin/google-chrome npm run playground:test -- --all-examples --shots /tmp/shots
 ```
 
+Windows에서 로컬 서버는 `python scripts/serve.py 8770 dist/playground`로 실행합니다.
+빌드의 `--out`에는 비어 있는 폴더나 이전 놀이터 빌드 폴더를 지정합니다.
+
 Cloudflare Pages: 빌드 명령 `npm ci && npm run playground:build`, 출력 디렉터리 `dist/playground`.
 헤더는 `_headers`에 있습니다. (아직 배포하지 않았습니다.)
 
