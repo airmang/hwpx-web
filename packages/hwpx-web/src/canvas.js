@@ -501,7 +501,8 @@ export async function mountDoc(DOC, { root = document.body, 방 = "" } = {}) {
       }
       actions.replaceChildren(...r.files.map((f, i) => saveLink(f.bytes, f.name, r.files.length > 1 ? `${f.label} 내려받기` : "내려받기", i === 0 ? "primary" : "")));
       for (const c of d.check || []) note(`확인해 주세요: ${c}`);
-      for (const w of r.notes || []) note(explain(w), "info");
+      // A weekday the engine changed to match the calendar is something the teacher must confirm.
+      for (const w of r.notes || []) note(/요일을 달력에 맞게/.test(w) ? `확인해 주세요: ${w}` : explain(w), /요일/.test(w) ? "warn" : "info");
       const quiet = new Set(["교육목표", "누리집", "학교영문명", "회신안내", "불참", "주소", "전화"]);
       const blank = (r.blanks || []).filter((k) => !quiet.has(k));
       if (blank.length) note(`비어 있는 칸: ${blank.join(", ")}. 채팅에서 알려 주면 채워요.`);
