@@ -1,10 +1,17 @@
 # hwpx-web
 
-[python-hwpx](https://github.com/airmang/python-hwpx) 엔진을 그대로 웹 브라우저에서 돌리기 위한 저장소입니다.
-브라우저 놀이터와 Gemini Canvas용 학교 문서 SDK를 제공합니다. 아래 호환성 시험은 Pyodide(WebAssembly CPython)에서
-python-hwpx 휠을 실행하고 같은 작업을 수행한 CPython 결과와 비교합니다.
+[python-hwpx](https://github.com/airmang/python-hwpx) 엔진을 별도 프로그램 설치 없이 웹 브라우저(WebAssembly/Pyodide)에서 그대로 실행하는 저장소입니다.
+학교 PC나 교육청 계정처럼 프로그램 설치가 제한된 환경에서도 브라우저와 Gemini Canvas만으로 한/글(`.hwpx`) 문서를 만들고 내려받을 수 있습니다.
 
-## 지금까지의 결과 (2026-12-09)
+## 바로 써 보기
+
+| 하려는 일 | 바로가기 |
+|---|---|
+| **선생님 · Gemini Canvas로 학교 문서 만들기** | [학교 문서 도우미 사용 안내](https://airmang.github.io/hwpx-web/landing/) · [시작 프롬프트](apps/canvas/build/start.prompt.txt) |
+| **브라우저에서 `python-hwpx` 코드 바로 실행·미리보기** | [python-hwpx 놀이터 (Playground)](https://airmang.github.io/hwpx-web/apps/playground/) |
+| **웹 앱에 HWPX 엔진 붙이기 (`hwpx-web` SDK)** | [SDK 안내](packages/hwpx-web/README.md) · [API](packages/hwpx-web/docs/api.md) · [예제](packages/hwpx-web/examples/) |
+
+## 호환성 시험 결과 (2026-12-09)
 
 python-hwpx 7.2.1, 헤드리스 Chrome 158, Web Worker 안에서 실행했습니다.
 
