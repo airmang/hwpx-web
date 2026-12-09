@@ -2,7 +2,7 @@
 export const VERSIONS = {
   pyodide: "314.0.8",
   // Fixed-address keep page (docs/keep.html via GitHub Pages): holds the teacher's encrypted file across Canvas re-runs.
-  keep: "https://airmang.github.io/hwpx-web/keep.html",
+  keep: "https://airmang.github.io/hwpx-web/docs/keep.html",
   wheels: [
     { name: "python-hwpx", version: "7.3.0" },
     { name: "python-hwpx-automation", version: "8.2.0" },
