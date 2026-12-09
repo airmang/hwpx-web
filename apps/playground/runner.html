@@ -1,0 +1,30 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0
+  Code runner. The Playground loads this page in <iframe sandbox="allow-scripts">, so it has an opaque
+  origin: the Python the user runs here cannot read the Playground's storage, cookies or page.
+  It only starts worker.js and hands it the MessagePort the Playground sent; all talk goes over that port. -->
+<meta charset="utf-8" />
+<meta http-equiv="Content-Security-Policy"
+  content="default-src 'none'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob:; worker-src blob:; connect-src 'self' https://pypi.org https://files.pythonhosted.org; base-uri 'none'; form-action 'none'" />
+<title>python-hwpx Playground runner</title>
+<script>
+  window.addEventListener("message", (e) => {
+    if (e.source !== window.parent || !e.data || e.data.type !== "port") return;
+    const port = e.ports[0];
+    const workerUrl = new URL("worker.js", location.href).href;
+    // An opaque-origin page cannot start a worker from a URL, and Chrome refuses module workers from its
+    // blob: URLs. So: a classic worker from a blob that dynamic-imports worker.js (CORS fetch). Pyodide
+    // refuses to run in a classic worker (it probes importScripts); worker.js uses only ES modules, so
+    // importScripts is switched off first and Pyodide takes its module-worker path.
+    const src = `self.importScripts = () => { throw new TypeError("importScripts is not available"); };
+import(${JSON.stringify(workerUrl)}).catch((e) => postMessage({ type: "fatal", text: String(e) }));`;
+    const blob = new Blob([src], { type: "text/javascript" });
+    const worker = new Worker(URL.createObjectURL(blob), { name: "python-hwpx" });
+    worker.onerror = (err) => port.postMessage({ type: "fatal", text: "워커를 시작하지 못했습니다: " + (err.message || "") });
+    worker.onmessage = (m) => {
+      if (m.data && m.data.type === "loaded") worker.postMessage({ type: "port" }, [port]);
+      else if (m.data && m.data.type === "fatal") port.postMessage(m.data);
+    };
+  });
+  window.parent.postMessage({ type: "runner-ready" }, "*");
+</script>
