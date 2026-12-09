@@ -1,0 +1,16 @@
+{
+  "name": "hwpx-web",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Run python-hwpx in the browser (Pyodide) — compatibility PoC",
+  "type": "module",
+  "scripts": {
+    "setup": "bash scripts/setup.sh",
+    "compat": "bash scripts/compat.sh",
+    "compat:quick": "bash scripts/compat.sh 60",
+    "serve": "python3 scripts/serve.py"
+  },
+  "devDependencies": {
+    "playwright": "^1.65.2"
+  }
+}

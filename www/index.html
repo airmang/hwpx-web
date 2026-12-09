@@ -1,0 +1,14 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>hwpx-web compat probe</title>
+<p>Open with <code>?pyodide=&lt;version&gt;&amp;wheel=&lt;file&gt;[&amp;limit=n]</code>, then call <code>run()</code>.</p>
+<script type="module">
+  const q = new URLSearchParams(location.search);
+  window.run = () =>
+    new Promise((resolve) => {
+      const w = new Worker(`/www/worker.mjs?${q}`, { type: "module" });
+      w.onmessage = (e) => resolve(e.data);
+      w.onerror = (e) => resolve({ ok: false, error: "worker error: " + e.message });
+      w.postMessage("go");
+    });
+</script>

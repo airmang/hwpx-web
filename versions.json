@@ -1,0 +1,8 @@
+{
+  "pyodide": "314.0.8",
+  "python_hwpx": "7.2.1",
+  "cpython": "3.14",
+  "lxml": "6.1.3",
+  "fixtures_repo": "https://github.com/airmang/python-hwpx.git",
+  "fixtures_commit": "7e24923d37116d34fb23a60227cf31002748248e"
+}

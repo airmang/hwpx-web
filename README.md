@@ -1,0 +1,75 @@
+# hwpx-web
+
+[python-hwpx](https://github.com/airmang/python-hwpx) 엔진을 그대로 웹 브라우저에서 돌리기 위한 저장소입니다.
+지금은 1단계인 **호환성 PoC**만 들어 있습니다. 코어 엔진 코드는 고치지 않고, Pyodide(WebAssembly CPython) 위에
+python-hwpx 휠을 설치해 CPython과 같은 결과가 나오는지 확인합니다.
+
+## 지금까지의 결과 (2026-12-09)
+
+python-hwpx 7.2.1, 헤드리스 Chrome 158, Web Worker 안에서 실행했습니다.
+
+| 항목 | Pyodide 0.26.4 | **Pyodide 314.0.8 (고정)** |
+| --- | --- | --- |
+| Python / lxml / libxml2 | 3.12.1 / 5.2.1 / 2.9.10 | 3.14.2 / 6.1.3 / 2.15.3 |
+| 설치·import (micropip, `deps=False`) | 통과 | 통과 |
+| 새 문서(제목·스타일·표·칸 합치기·그림) 저장·재열기 | 바이트까지 동일 | 바이트까지 동일 |
+| 양식 채우기 `mode="patch"` | 동일 | 동일 |
+| HWP 18개 읽기, HWP 쓰기(실험) | 동일 | 동일 |
+| 쪽 수 추정 `estimate_pages`(실험) | 동일 | 동일 |
+| 픽스처 1,376개: 열기·평문·표·그림 | 1,376 동일 | 1,376 동일 |
+| 픽스처 1,376개: `validate()`·재저장·무수정 patch | 1,336 동일, **40 실패** | **1,376 동일** |
+| 콜드 로드 → `import hwpx` | 3.9 s | 4.1 s |
+| 처리 속도 (CPython 대비) | 약 1.8배 느림 | 약 2배 느림 |
+| WASM 힙: import 직후 | 44 MB | 54 MB |
+
+"동일"은 같은 Python·lxml 판의 CPython(3.12+lxml 5.2.1, 3.14+lxml 6.1.3)과 비교해 평문·표 맵·그림 해시·검증 보고서·
+저장 바이트의 해시가 모두 같다는 뜻입니다. 시각·ID는 `seed`/`now`로 고정했습니다.
+
+**Pyodide 0.26.4는 쓰지 않습니다.** 그 판의 libxml2 2.9.10은 `etree.tostring()`(인코딩 지정 없음)에서 비ASCII 글자의
+문자 참조가 약 4 KB 출력 버퍼 경계에 걸리면 `SerialisationError: IO_ENCODER`를 냅니다. 엔진의 `_tree_digest`가 이
+호출을 쓰기 때문에 긴 문단에 한글이 있는 문서 40개의 저장·검증이 실패했습니다.
+재현: [`probe/repro_libxml2_io_encoder.py`](probe/repro_libxml2_io_encoder.py).
+
+검증하지 않은 것: Windows 한컴 재열기, Firefox·Safari·모바일, CDN에서의 실제 로딩 시간, 대용량 파일 취소·재시작.
+브라우저에서 불가능한 것: 한컴 COM·실제 렌더, python-hwpx-automation의 MCP 서버·LangChain·LlamaIndex 연동
+(automation 8.2.0의 `from_markdown`은 314.0.8에서 동작).
+
+원자료는 [`results/2026-12-09/`](results/2026-12-09/)에 있습니다.
+
+## 구조
+
+```
+versions.json            고정 버전: Pyodide, python-hwpx, 비교용 CPython·lxml, 픽스처 커밋
+www/worker.mjs           Web Worker: Pyodide → lxml → python-hwpx 휠(deps=False) → probe 실행
+www/index.html           워커를 띄우는 페이지 (window.run())
+probe/probe.py           CPython과 Pyodide에서 똑같이 도는 결정적 지문 + 시나리오
+probe/compare.py         두 결과 비교, 다르면 exit 1
+scripts/setup.sh         vendor/ 에 Pyodide 릴리스·휠·픽스처·CPython venv 내려받기 (CDN 없이 자체 호스팅)
+scripts/compat.sh        CPython 실행 → 브라우저 실행 → 비교
+scripts/run-browser.mjs  Playwright로 헤드리스 Chromium에서 실행, 시간·메모리 기록
+```
+
+## 실행
+
+필요한 것: Node 22, Python 3, [uv](https://docs.astral.sh/uv/), git, curl.
+
+```bash
+npm install
+npx playwright install chromium      # 또는 CHROME=/path/to/chrome 로 기존 Chrome 사용
+npm run setup                        # vendor/ 준비 (약 330 MB, 1분 안팎)
+npm run compat:quick                 # 시나리오 + 픽스처 60개
+npm run compat                       # 픽스처 1,376개 전체 (CPython 약 4분 + 브라우저 약 7분)
+```
+
+브라우저에서 직접 보려면 `npm run serve` 후
+`http://127.0.0.1:8765/www/index.html?pyodide=314.0.8&wheel=python_hwpx-7.2.1-py3-none-any.whl&limit=20`
+을 열고 콘솔에서 `await run()`을 부릅니다.
+
+Pyodide·python-hwpx 판을 올릴 때는 `versions.json`만 고치고 `npm run setup && npm run compat`을 돌립니다.
+
+## 다음 단계 (제안)
+
+1. Windows 한컴에서 브라우저 출력 재열기 확인 (출력 바이트가 CPython과 같으므로 기존 검증과 묶어서)
+2. Firefox·Safari(WebKit) 실행, 문서 N개마다 워커 재시작으로 메모리 상한 관리
+3. 공식 Playground: 예제 실행, 파일 열기·저장, 구조 검사
+4. `@python-hwpx/browser`(가칭) SDK: 작업 단위 API, Uint8Array 전송, 버전 매트릭스
