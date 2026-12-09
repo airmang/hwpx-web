@@ -62,10 +62,10 @@ await page.waitForFunction(() => document.querySelectorAll("#pages iframe").leng
 await waitIdle();
 await page.waitForTimeout(800);
 // Preview frames are sandboxed (opaque origin): read them through the frame objects.
-const frameText = async () => (await Promise.all(page.frames().filter((f) => f.url().endsWith("preview.html")).map((f) => f.evaluate(() => document.body.innerText).catch(() => "")))).join("\n");
+const frameText = async () => (await Promise.all(page.frames().filter((f) => /\/preview(\.html)?$/.test(f.url())).map((f) => f.evaluate(() => document.body.innerText).catch(() => "")))).join("\n");
 let ptext = await frameText();
 check("preview shows new document", ptext.includes("상담 주간") && ptext.includes("9월 21일"), ptext.slice(0, 60).replace(/\n/g, " "));
-const fams = (await Promise.all(page.frames().filter((f) => f.url().endsWith("preview.html")).map((f) => f.evaluate(() => [...new Set([...document.querySelectorAll("span[style*=font-family]")].map((s) => s.style.fontFamily.split(",")[0]))]).catch(() => [])))).flat();
+const fams = (await Promise.all(page.frames().filter((f) => /\/preview(\.html)?$/.test(f.url())).map((f) => f.evaluate(() => [...new Set([...document.querySelectorAll("span[style*=font-family]")].map((s) => s.style.fontFamily.split(",")[0]))]).catch(() => [])))).flat();
 check("preview uses the document's fonts", fams.some((f) => /함초롬/.test(f)), [...new Set(fams)].join(" | "));
 await page.click("#tab-report");
 const verdict = await page.locator(".verdict b").innerText();

@@ -19,7 +19,12 @@
   Cache-Control: public, max-age=31536000, immutable
 
 # Runner and preview frames are loaded sandboxed (opaque origin) by the page only.
+# Pages serves runner.html and preview.html at /runner and /preview (308 from the .html URL): cover both.
+/runner
+  Content-Security-Policy: default-src 'none'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob:; worker-src blob:; connect-src 'self' https://pypi.org https://files.pythonhosted.org; base-uri 'none'; form-action 'none'; frame-ancestors 'self'
 /runner.html
   Content-Security-Policy: default-src 'none'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob:; worker-src blob:; connect-src 'self' https://pypi.org https://files.pythonhosted.org; base-uri 'none'; form-action 'none'; frame-ancestors 'self'
+/preview
+  Content-Security-Policy: default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data: blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'
 /preview.html
   Content-Security-Policy: default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data: blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'
