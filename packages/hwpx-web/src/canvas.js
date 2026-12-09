@@ -1,0 +1,371 @@
+// SPDX-License-Identifier: Apache-2.0
+// hwpx-web/canvas: the whole Gemini Canvas app is one call, mountDoc(DOC).
+// The teacher shapes the document by chatting with Gemini; Gemini only rewrites the DOC object.
+// This screen shows the document as paper and offers the .hwpx download. No menus, no forms.
+import { loadHwpx, download } from "./engine.js";
+import { VERSIONS } from "./versions.js";
+import { h, injectStyles, toast } from "./ui.js";
+
+const DOC_CSS = `
+html,body{background:#ecece9}
+.dc-bar{position:sticky;top:0;z-index:5;background:var(--paper);border-bottom:1px solid var(--rule);display:flex;align-items:center;gap:12px;padding:10px 20px;flex-wrap:wrap}
+.dc-bar .t{font-family:var(--serif);font-weight:700;font-size:var(--text-heading);line-height:1.3}
+.dc-bar .k{color:var(--muted);font-size:var(--text-sm)}
+.dc-bar .sp{flex:1}
+.dc-bar .st{font-size:var(--text-sm);color:var(--muted)}
+.dc-bar .st.ready::before{content:"";display:inline-block;width:7px;height:7px;background:var(--seal);margin-right:7px;vertical-align:1px}
+.dc-notes{max-width:794px;margin:16px auto 0;padding:0 12px}
+.dc-notes .hw-note{margin:0 0 8px;font-size:var(--text-sm)}
+.dc-wrap{padding:20px 12px 64px}
+.dc-pages{max-width:1123px;margin:0 auto}
+.dc-slot{width:794px;max-width:100%;overflow:hidden;margin:0 auto 18px;background:#fff;box-shadow:0 0 0 1px #cfd4dc,0 6px 18px rgba(15,23,42,.16)}
+.dc-frame{display:block;width:794px;border:0;transform-origin:0 0;background:#fff}
+.dc-tabs{max-width:794px;margin:0 auto 8px;padding:0 12px}
+.dc-wait,.dc-empty{background:var(--paper);max-width:794px;margin:12mm auto;padding:72px 60px;box-shadow:0 0 0 1px #cfd4dc,0 6px 18px rgba(15,23,42,.16);font-family:var(--serif);text-align:center}
+.dc-wait{color:var(--muted);min-height:400px;display:grid;place-items:center}
+.dc-empty{min-height:700px;display:grid;place-items:center}
+.dc-empty h1{font-size:26px;margin:0 0 10px}
+.dc-empty .m{color:#666}
+.dc-empty ul{list-style:none;padding:0;margin:18px 0 0;font-family:var(--sans);font-size:14.5px;color:#333;text-align:left}
+.dc-empty li{padding:6px 0;margin:0;border-bottom:1px solid #e3e3e0}
+.dc-drop{margin:26px 0 0;border:1.5px dashed #9a9a96;padding:18px 16px;font-family:var(--sans);font-size:14.5px;color:#333;cursor:pointer;background:#fbfbf9}
+.dc-drop.over{border-color:var(--ink);background:#f1f1ec}
+.dc-drop b{display:block;font-family:var(--serif);font-size:16px;margin-bottom:4px;color:var(--ink)}
+.dc-text{width:100%;font:13px/1.5 ui-monospace,Menlo,monospace;border:1px solid var(--rule);padding:8px;background:#fff;resize:vertical}
+.dc-copy{max-width:794px;margin:0 auto 12px;padding:0 12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:var(--text-sm)}
+@media (max-width:820px){.dc-empty,.dc-wait{padding:36px 20px;margin:16px 8px}}
+`;
+
+const KIND_LABEL = { 양식: "학교 서식", 보고서: "계획서·보고서", 시험지: "시험지", 문서: "한글 문서", 고치기: "내 문서 고치기" };
+const safeName = (s) => String(s || "문서").replace(/[\\/:*?"<>|｢｣「」]/g, "").replace(/\s+/g, " ").trim() || "문서";
+const tick = () => new Promise((r) => setTimeout(r, 20));
+
+/** Plain-language versions of engine messages, phrased so the teacher can say them to Gemini. */
+export function explain(msg) {
+  const s = String(msg);
+  let m;
+  if ((m = s.match(/MARKED_ROW_EMPTY: (\S+) (\d+)행 \[([^\]]*)\]/))) return `${m[1]} ${m[2]}번째 줄의 ${m[3].replace(/'/g, "")} 칸이 비어 있어요.`;
+  if ((m = s.match(/no role '([^']+)'/))) return `'${m[1]}'은(는) 이 양식에 없는 구성 요소예요. 채팅에서 다른 형태로 바꿔 달라고 하세요.`;
+  if (/front-matter가 없다/.test(s)) return "시험 정보 머리말이 없어요. markdown 맨 앞에 --- 로 감싼 학년도·학년·학기·차·과목·시행·출제교사·만점을 넣어야 해요.";
+  if ((m = s.match(/필수 키 누락: \[(.*)\]/))) return `시험 정보가 빠졌어요: ${m[1].replace(/'/g, "")}`;
+  return s.replace(/^\w+Error: /, "");
+}
+
+// ---------------------------------------------------------------- preview
+// The preview is drawn by our engine from the real .hwpx file (python-hwpx-automation layout preview),
+// so what you see is what you download. Page and line breaks are the engine's estimate of Hancom's.
+
+const A4_W = 794; // 210mm at 96dpi; the real width comes from the page itself
+// Page documents are made for one-page capture (no padding, no shadow). Hide the engine's debug
+// outlines so the sheet looks like 한/글; the paper edge and shadow come from .dc-slot.
+const PAGE_FIX = `<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nanum+Gothic:wght@400;700;800&family=Nanum+Myeongjo:wght@400;700;800&display=swap"><style>html,body{margin:0!important;padding:0!important;background:#fff!important;overflow:hidden}
+[data-approx]{outline:none!important}.hwpx-engine-page[data-float-overflow=true]{outline:none!important}</style>`;
+
+function framePage(html) {
+  const f = h("iframe", { class: "dc-frame", title: "문서 미리보기", sandbox: "allow-same-origin", scrolling: "no" });
+  f.srcdoc = html.replace("</head>", `${PAGE_FIX}</head>`);
+  const slot = h("div", { class: "dc-slot" }, f);
+  const fit = () => {
+    const d = f.contentDocument;
+    const pg = d?.querySelector(".hwpx-preview-page");
+    if (!pg) return;
+    const w = Math.ceil(pg.getBoundingClientRect().width) || A4_W;
+    f.style.width = `${w}px`;
+    const hgt = Math.ceil(Math.max(pg.scrollHeight, d.documentElement.scrollHeight));
+    f.style.height = `${hgt}px`;
+    const avail = (slot.parentElement?.clientWidth || w) - 0;
+    const scale = Math.min(1, avail / w);
+    f.style.transform = scale < 1 ? `scale(${scale})` : "";
+    slot.style.width = `${Math.floor(w * scale)}px`;
+    slot.style.height = `${Math.ceil(hgt * scale)}px`;
+  };
+  f.addEventListener("load", () => { fit(); setTimeout(fit, 400); });
+  addEventListener("resize", fit);
+  return slot;
+}
+
+function showPages(box, pv) {
+  box.replaceChildren(...pv.pages.map(framePage));
+}
+
+// ---------------------------------------------------------------- the teacher's own file
+// A dropped .hwp/.hwpx stays in this browser (IndexedDB) so it survives Canvas re-running the code
+// when Gemini edits DOC. It is never sent anywhere.
+
+const STORE = { db: "hwpx-web", os: "files", key: "current" };
+let memFile = null;
+function idb() {
+  return new Promise((res, rej) => {
+    const r = indexedDB.open(STORE.db, 1);
+    r.onupgradeneeded = () => r.result.createObjectStore(STORE.os);
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+  });
+}
+async function saveFile(f) {
+  memFile = f;
+  try { const db = await idb(); await new Promise((res, rej) => { const t = db.transaction(STORE.os, "readwrite"); t.objectStore(STORE.os).put(f, STORE.key); t.oncomplete = res; t.onerror = () => rej(t.error); }); } catch { /* storage blocked: memory only */ }
+}
+async function loadFile() {
+  if (memFile) return memFile;
+  try { const db = await idb(); return await new Promise((res) => { const r = db.transaction(STORE.os).objectStore(STORE.os).get(STORE.key); r.onsuccess = () => res(r.result || null); r.onerror = () => res(null); }); } catch { return null; }
+}
+
+
+// Gemini re-runs the Canvas app in a new iframe with a new random origin on every edit (and on
+// expand), so the app's own storage is always empty. A small page at a fixed address (VERSIONS.keep),
+// embedded hidden, has the same storage on every run. The file is encrypted here (AES-GCM); the
+// key ("열쇠") is never sent there. It goes into the conversation via DOC, so only this chat can open it.
+const b64u = { enc: (u8) => btoa(String.fromCharCode(...u8)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""),
+  dec: (s) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((s.length + 3) % 4)), (c) => c.charCodeAt(0)) };
+let keepP = null;
+function keepBox() {
+  if (keepP) return keepP;
+  keepP = new Promise((res) => {
+    if (!VERSIONS.keep) return res(null);
+    const f = document.createElement("iframe");
+    f.src = VERSIONS.keep;
+    f.title = "hwpx-web keep";
+    f.style.cssText = "position:absolute;width:1px;height:1px;border:0;left:-9999px;top:0";
+    f.setAttribute("aria-hidden", "true");
+    const origin = new URL(VERSIONS.keep).origin;
+    let seq = 0;
+    const waits = new Map();
+    const done = setTimeout(() => res(null), 6000);
+    addEventListener("message", (e) => {
+      if (e.origin !== origin || !e.data || e.data.hwpxKeep !== 1) return;
+      if (e.data.ready) { clearTimeout(done); res(api); return; }
+      const w = waits.get(e.data.seq); if (w) { waits.delete(e.data.seq); w(e.data); }
+    });
+    const call = (msg, transfer) => new Promise((ok) => {
+      const n = ++seq; waits.set(n, ok);
+      f.contentWindow.postMessage({ hwpxKeep: 1, seq: n, ...msg }, origin, transfer || []);
+      setTimeout(() => { if (waits.delete(n)) ok({ ok: false }); }, 8000);
+    });
+    const api = { put: (id, data) => call({ op: "put", id, data }, [data]), get: (id) => call({ op: "get", id }) };
+    document.body.appendChild(f);
+  });
+  return keepP;
+}
+async function keepPut(f) {
+  try {
+    const box = await keepBox(); if (!box) return null;
+    const id = b64u.enc(crypto.getRandomValues(new Uint8Array(12)));
+    const raw = crypto.getRandomValues(new Uint8Array(32));
+    const key = await crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["encrypt"]);
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const name = new TextEncoder().encode(f.name);
+    const plain = new Uint8Array(2 + name.length + f.bytes.length);
+    plain[0] = name.length >> 8; plain[1] = name.length & 255; plain.set(name, 2); plain.set(f.bytes, 2 + name.length);
+    const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, plain));
+    const data = new Uint8Array(12 + ct.length); data.set(iv); data.set(ct, 12);
+    const r = await box.put(id, data.buffer);
+    return r.ok ? `${id}.${b64u.enc(raw)}` : null;
+  } catch (e) { console.warn("[hwpx-web] keep put failed", e); return null; }
+}
+async function keepGet(열쇠) {
+  try {
+    const [id, k] = String(열쇠 || "").split(".");
+    if (!id || !k) return null;
+    const box = await keepBox(); if (!box) return null;
+    const r = await box.get(id); if (!r.ok || !r.data) return null;
+    const data = new Uint8Array(r.data);
+    const key = await crypto.subtle.importKey("raw", b64u.dec(k), "AES-GCM", false, ["decrypt"]);
+    const plain = new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv: data.slice(0, 12) }, key, data.slice(12)));
+    const n = (plain[0] << 8) | plain[1];
+    return { name: new TextDecoder().decode(plain.slice(2, 2 + n)), bytes: plain.slice(2 + n) };
+  } catch (e) { console.warn("[hwpx-web] keep get failed", e); return null; }
+}
+
+function dropZone(text, onFile) {
+  const input = h("input", { type: "file", accept: ".hwp,.hwpx", style: { display: "none" } });
+  const z = h("div", { class: "dc-drop", role: "button", tabindex: "0" }, h("b", null, text), "한글 파일(.hwp, .hwpx)을 여기에 끌어다 놓거나 눌러서 고르세요. 파일은 이 화면 안에서만 열려요.", input);
+  const take = async (file) => {
+    if (!file) return;
+    if (!/\.(hwpx?|HWPX?)$/.test(file.name)) { toast("한글 파일(.hwp, .hwpx)만 열 수 있어요"); return; }
+    onFile({ name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) });
+  };
+  z.addEventListener("click", () => input.click());
+  z.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") input.click(); });
+  input.addEventListener("change", () => take(input.files[0]));
+  z.addEventListener("dragover", (e) => { e.preventDefault(); z.classList.add("over"); });
+  z.addEventListener("dragleave", () => z.classList.remove("over"));
+  z.addEventListener("drop", (e) => { e.preventDefault(); z.classList.remove("over"); take(e.dataTransfer.files[0]); });
+  return z;
+}
+
+const stem = (n) => String(n || "문서").replace(/\.(hwpx?|HWPX?)$/, "");
+
+// ---------------------------------------------------------------- app
+
+/**
+ * Mount the chat-driven document view.
+ * DOC shapes (Gemini writes one of these):
+ *   { kind:"양식", kit:"가정통신문", form:"가정통신문_회신서", values:{...} }
+ *   { kind:"보고서", plan:{ blocks:[...] } }
+ *   { kind:"시험지", markdown:"---\n...\n---\n\n## 1. [5점] ..." }
+ *   { kind:"문서", title:"...", paragraphs:["..."] }
+ *   { kind:"고치기", 파일:"작년.hwp", 열쇠:"…", 고쳐쓰기:{ "s0p3": "새 글" }, 바꾸기:[{ 찾기:"2025", 바꿀글:"2026" }] }
+ */
+export async function mountDoc(DOC, { root = document.body } = {}) {
+  injectStyles();
+  const s = document.createElement("style");
+  s.textContent = DOC_CSS;
+  document.head.appendChild(s);
+
+  const kind = DOC?.kind;
+  const title = DOC ? docTitle(DOC) : "새 문서";
+  document.title = title;
+  const st = h("span", { class: "st" }, kind ? "문서 엔진 준비 중" : "");
+  const actions = h("span", { style: { display: "flex", gap: "8px" } });
+  const notes = h("div", { class: "dc-notes" });
+  const tabs = h("div", { class: "dc-tabs" });
+  const pages = h("div", { class: "dc-pages" });
+  root.append(
+    h("div", { class: "dc-bar" }, h("span", { class: "t" }, title), kind && h("span", { class: "k" }, KIND_LABEL[kind] || kind), h("span", { class: "sp" }), st, actions),
+    notes, h("div", { class: "dc-wrap" }, tabs, pages));
+
+  const note = (text, k = "warn") => notes.append(h("div", { class: `hw-note ${k}` }, text));
+  const ready = (hwpx) => { st.textContent = `준비됨 · ${(hwpx.info.loadMs / 1000).toFixed(1)}초`; st.classList.add("ready"); };
+  const fail = (e) => {
+    console.error(e);
+    st.textContent = "만들지 못했어요";
+    pages.replaceChildren();
+    const list = e.lint || [e.message || String(e)];
+    list.forEach((m) => note(typeof m === "string" ? explain(m) : `${m.line ? `${m.line}행: ` : ""}${explain(m.message)}`, "bad"));
+    note("채팅창에 위 내용을 그대로 붙여 고쳐 달라고 하면 돼요.", "info");
+  };
+
+  // The teacher dropped a file: show it and hand Gemini its numbered text.
+  const openOwn = async (f) => {
+    await saveFile(f);
+    root.querySelector(".dc-bar .t").textContent = stem(f.name);
+    document.title = stem(f.name);
+    pages.replaceChildren(h("div", { class: "dc-wait" }, "파일을 여는 중이에요"));
+    notes.replaceChildren();
+    try {
+      const hwpx = await loadHwpx({ features: [], onProgress: (p) => { st.textContent = p.label; } });
+      await tick();
+      const r = hwpx.openFile(f.bytes, `${stem(f.name)}.hwpx`);
+      showPages(pages, hwpx.previewPages(r.bytes, f.name));
+      const 열쇠 = await keepPut(f);
+      const keyPart = 열쇠 ? `, 열쇠: ${JSON.stringify(열쇠)}` : "";
+      const ask = `Canvas에 내 파일 "${f.name}"을 열었어. 아래는 그 글이야. 고칠 때는 DOC를 { kind: "고치기", 파일: ${JSON.stringify(f.name)}${keyPart}, 고쳐쓰기: { "[ ] 안의 번호": "새 글" }, 바꾸기: [{ 찾기: "…", 바꿀글: "…" }] } 로 써 줘.${열쇠 ? " 열쇠 값은 한 글자도 바꾸지 말고 매번 그대로 둬." : ""}\n\n${r.outline}${r.complete ? "" : "\n…(글이 길어 앞부분만)"}`;
+      // Gemini's Canvas frame has no clipboard-write permission and no modals, so the async clipboard
+      // API and prompt() both fail silently there. Copy from a real textarea (execCommand works on a
+      // click), and leave it on screen, selected, in case the copy is still refused.
+      const box = h("textarea", { class: "dc-text", readonly: "", rows: "6", "aria-label": "Gemini에게 붙여 넣을 글" });
+      box.value = ask;
+      const copy = async () => {
+        box.hidden = false;
+        box.focus();
+        box.select();
+        let ok = false;
+        try { ok = document.execCommand("copy"); } catch { ok = false; }
+        if (!ok) { try { await navigator.clipboard.writeText(ask); ok = true; } catch { ok = false; } }
+        toast(ok ? "복사했어요. 채팅창에 붙여 넣고 고칠 내용을 말씀하세요" : "아래 글이 선택되어 있어요. Ctrl+C(맥은 ⌘+C)로 복사해 채팅창에 붙여 넣으세요");
+      };
+      box.hidden = true;
+      notes.append(h("div", { class: "dc-copy" }, h("button", { class: "hw-btn primary", type: "button", onclick: copy }, "글 복사"),
+        h("span", null, "‘글 복사’를 누르고 채팅창에 붙여 넣은 뒤, 고칠 내용을 말씀하세요.")), h("div", { class: "dc-copy" }, box));
+      if (r.converted) note("한글 97~2022(.hwp) 파일을 .hwpx로 바꿔 열었어요. 내려받는 파일은 .hwpx예요.", "info");
+      actions.replaceChildren(h("button", { class: "hw-btn", type: "button", onclick: () => download(r.bytes, `${stem(f.name)}.hwpx`) }, ".hwpx로 내려받기"));
+      ready(hwpx);
+    } catch (e) { fail(e); }
+  };
+
+  if (!kind) {
+    pages.append(h("div", { class: "dc-empty" }, h("div", null, h("h1", null, "어떤 문서를 만들까요?"), h("p", { class: "m" }, "아래 채팅창에 말하면 이 자리에 실제 한글 문서가 그려져요."),
+      h("ul", null, ["12월 19일 2학년 현장체험학습 가정통신문 써 줘. 회신서도 붙여 줘", "디지털 수업 나눔 운영 계획서 만들어 줘", "정보 2단원 5지선다 10문항 시험지 만들어 줘", "어제 학년 협의회 회의록 정리해 줘"].map((t) => h("li", null, `“${t}”`))),
+      dropZone("작년 문서나 받은 양식을 고칠 때", openOwn))));
+    return;
+  }
+
+  if (kind === "고치기") {
+    const run = async (f) => {
+      pages.replaceChildren(h("div", { class: "dc-wait" }, "문서를 고치는 중이에요"));
+      try {
+        const hwpx = await loadHwpx({ features: [], onProgress: (p) => { st.textContent = p.label; } });
+        await tick();
+        const src = hwpx.openFile(f.bytes, "원본.hwpx");
+        const name = `${stem(f.name)}_고침.hwpx`;
+        const r = hwpx.editFile(src.bytes, { changes: DOC.고쳐쓰기 || {}, replace: DOC.바꾸기 || [], name });
+        st.textContent = "미리보기 그리는 중";
+        await tick();
+        showPages(pages, hwpx.previewPages(r.bytes, name));
+        actions.replaceChildren(h("button", { class: "hw-btn primary", type: "button", onclick: () => download(r.bytes, name) }, "고친 문서 내려받기"));
+        if (r.unknown_ids?.length) note(`이 번호는 문서에 없어요: ${r.unknown_ids.join(", ")}. 채팅에 그대로 붙여 다시 고쳐 달라고 하세요.`);
+        if (r.not_found?.length) note(`이 말은 문서에서 찾지 못했어요: ${r.not_found.join(", ")}`);
+        if (r.overflow?.length) note(`글이 길어 칸을 넘칠 수 있어요: ${r.overflow.join(", ")}`);
+        note("미리보기는 엔진이 실제 파일을 그린 화면이에요. 쪽·줄 나눔은 추정이라 한/글과 조금 다를 수 있어요.", "info");
+        ready(hwpx);
+      } catch (e) { fail(e); }
+    };
+    st.textContent = "파일 찾는 중";
+    const f = (DOC.열쇠 && await keepGet(DOC.열쇠)) || await loadFile();
+    if (f && (!DOC.파일 || f.name === DOC.파일)) { run(f); return; }
+    st.textContent = "";
+    pages.replaceChildren(h("div", { class: "dc-empty" }, h("div", null, h("h1", null, "고칠 파일을 한 번 더 놓아 주세요"),
+      h("p", { class: "m" }, DOC.파일 ? `Gemini가 화면을 새로 만들 때마다 놓았던 파일이 비워져요. “${DOC.파일}”을(를) 아래에 놓으면 채팅에서 말한 대로 고쳐서 보여 드려요.` : "아래에 파일을 놓으면 채팅에서 말한 대로 고쳐서 보여 드려요."),
+      dropZone("고칠 파일", async (nf) => { await saveFile(nf); run(nf); }))));
+    return;
+  }
+  pages.append(h("div", { class: "dc-wait" }, "문서를 만드는 중이에요"));
+  try {
+    const features = { 양식: ["form"], 보고서: ["report"], 시험지: ["exam"], 문서: [] }[kind] || [];
+    const hwpx = await loadHwpx({ features, onProgress: (p) => { st.textContent = p.label; } });
+    await tick();
+    const files = build(hwpx, DOC, title);
+    st.textContent = "미리보기 그리는 중";
+    await tick();
+    const previews = files.map((f) => hwpx.previewPages(f.bytes, f.name));
+    showPages(pages, previews[0]);
+    if (files.length > 1) {
+      const seg = h("div", { class: "hw-seg", role: "radiogroup" });
+      const draw = (i) => seg.replaceChildren(...files.map((f, j) => h("button", { type: "button", role: "radio", "aria-checked": String(i === j), class: i === j ? "on" : "", onclick: () => { draw(j); showPages(pages, previews[j]); } }, f.label)));
+      draw(0);
+      tabs.append(seg);
+    }
+    for (const [i, f] of files.entries()) {
+      actions.append(h("button", { class: `hw-btn ${i === 0 ? "primary" : ""}`, type: "button", onclick: () => download(f.bytes, f.name) }, f.label ? `${f.label} 내려받기` : "내려받기"));
+    }
+    for (const w of files.warnings || []) note(explain(w));
+    note("미리보기는 엔진이 실제 파일을 그린 화면이에요. 쪽·줄 나눔은 추정이라 한/글과 조금 다를 수 있어요.", "info");
+    ready(hwpx);
+  } catch (e) { fail(e); }
+}
+
+function docTitle(D) {
+  if (D.kind === "양식") return D.values?.제목 || D.form || "서식";
+  if (D.kind === "보고서") return D.plan?.blocks?.find((b) => b.role === "표제")?.values?.아래 || "보고서";
+  if (D.kind === "시험지") { const f = (k) => (D.markdown || "").match(new RegExp(`^${k}:\\s*(.+)$`, "m"))?.[1]; return `${f("학년") || ""}학년 ${f("과목") || ""} 시험지`.trim(); }
+  if (D.kind === "고치기") return `${stem(D.파일 || "문서")} (고침)`;
+  return D.title || "문서";
+}
+
+function build(hwpx, D, title) {
+  const name = `${safeName(title)}.hwpx`;
+  if (D.kind === "양식") {
+    const r = hwpx.fillForm({ kit: D.kit, form: D.form, values: D.values || {}, name });
+    if (!r.ok) throw new Error("서식을 채우지 못했어요");
+    const files = [{ name, bytes: r.bytes }];
+    const blank = (r.blank || []).filter((k) => !["교육목표", "누리집", "학교영문명", "회신안내", "불참"].includes(k));
+    files.warnings = blank.length ? [`비어 있는 칸: ${blank.join(", ")}`] : [];
+    return files;
+  }
+  if (D.kind === "보고서") {
+    const r = hwpx.makeReport(D.plan, { name });
+    if (!r.ok) throw Object.assign(new Error("보고서를 만들지 못했어요"), { lint: (r.errors || []).map(String) });
+    return Object.assign([{ name, bytes: r.bytes }], { warnings: r.warnings || [] });
+  }
+  if (D.kind === "시험지") {
+    const stem = safeName(title).replace(/\s+/g, "_");
+    const r = hwpx.composeExam(D.markdown || "", { stem });
+    if (!r.ok) throw Object.assign(new Error("원고 형식을 확인해 주세요"), { lint: r.lint });
+    const files = Object.entries(r.files).map(([label, f]) => ({ ...f, label }));
+    files.warnings = Object.values(r.findings || {}).flat();
+    return files;
+  }
+  const r = hwpx.newDocument({ title: D.title || "", paragraphs: D.paragraphs || [], name });
+  return Object.assign([{ name, bytes: r.bytes }], { warnings: [] });
+}

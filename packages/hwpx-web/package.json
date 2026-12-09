@@ -1,0 +1,21 @@
+{
+  "name": "hwpx-web",
+  "version": "0.1.0",
+  "description": "Make and fill Korean HWPX documents right in the browser (Pyodide + python-hwpx + hwpx-school). No server. Works inside Gemini Canvas.",
+  "type": "module",
+  "license": "Apache-2.0",
+  "exports": {
+    ".": "./src/index.js",
+    "./ui": "./src/ui.js",
+    "./canvas": "./src/canvas.js",
+    "./package.json": "./package.json"
+  },
+  "files": ["src", "python", "school", "NOTICE", "README.md"],
+  "keywords": ["hwpx", "hwp", "hancom", "pyodide", "gemini", "canvas", "school", "korean"],
+  "repository": { "type": "git", "url": "git+https://github.com/airmang/hwpx-web.git", "directory": "packages/hwpx-web" },
+  "scripts": {
+    "vendor": "python3 scripts/vendor_school.py",
+    "bridge": "python3 scripts/gen_bridge.py",
+    "canvas": "node scripts/build_canvas.mjs"
+  }
+}

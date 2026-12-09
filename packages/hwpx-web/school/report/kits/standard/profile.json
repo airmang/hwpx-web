@@ -1,0 +1,141 @@
+{
+  "schemaVersion": "hwpx.design.profile.v2",
+  "kind": "marked",
+  "id": "standard",
+  "template": "template.hwpx",
+  "fragments_document": "fragments.hwpx",
+  "fragments": {
+    "표제": {
+      "start": 1,
+      "count": 2
+    },
+    "날짜": {
+      "start": 3,
+      "count": 2
+    },
+    "쪽나눔": {
+      "start": 5,
+      "count": 2
+    },
+    "띠": {
+      "start": 7,
+      "count": 2
+    },
+    "1단계": {
+      "start": 9,
+      "count": 2
+    },
+    "2단계": {
+      "start": 11,
+      "count": 1
+    },
+    "3단계": {
+      "start": 12,
+      "count": 1
+    },
+    "참고": {
+      "start": 13,
+      "count": 1
+    },
+    "일정표": {
+      "start": 14,
+      "count": 2
+    },
+    "예산표": {
+      "start": 16,
+      "count": 2
+    },
+    "실적표": {
+      "start": 18,
+      "count": 2
+    },
+    "사진": {
+      "start": 20,
+      "count": 2
+    },
+    "로고": {
+      "start": 22,
+      "count": 2
+    },
+    "조직도": {
+      "start": 24,
+      "count": 2
+    }
+  },
+  "slots": {
+    "표제": [
+      "위",
+      "아래"
+    ],
+    "날짜": [
+      ""
+    ],
+    "쪽나눔": [
+      ""
+    ],
+    "띠": [
+      "번호",
+      "제목"
+    ],
+    "1단계": [
+      ""
+    ],
+    "2단계": [
+      ""
+    ],
+    "3단계": [
+      ""
+    ],
+    "참고": [
+      ""
+    ],
+    "일정표": [
+      "시기",
+      "내용",
+      "담당"
+    ],
+    "예산표": [
+      "항목",
+      "산출근거",
+      "금액",
+      "비고",
+      "합계"
+    ],
+    "실적표": [
+      "구분",
+      "계획",
+      "실적",
+      "비고"
+    ],
+    "사진": [
+      "그림1",
+      "그림2",
+      "설명1",
+      "설명2"
+    ],
+    "로고": [
+      "그림"
+    ],
+    "조직도": [
+      "위",
+      "가운데",
+      "부서",
+      "사람"
+    ]
+  },
+  "page": {
+    "width": 59528,
+    "height": 84186,
+    "orientation": "WIDELY",
+    "margins": {
+      "left": 8504,
+      "right": 8504,
+      "top": 5668,
+      "bottom": 4252
+    }
+  },
+  "char_pr_count": 17,
+  "style_coverage_threshold": 0.98,
+  "source_basename": "견본.hwpx",
+  "ignored_static_paragraphs": 0
+}
