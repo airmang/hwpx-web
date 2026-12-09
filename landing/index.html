@@ -95,17 +95,6 @@
   }
   .prompt-foot { border-top: 1px solid var(--rule); padding: 8px 14px; font-size: 14px; color: var(--sub); display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 
-
-  /* ── 링크 열기 ── */
-  .open-box { border: 2px solid var(--rule); padding: 18px 20px; margin-bottom: 18px; }
-  .open-box p { margin: 0; }
-  a.open { display: block; margin: 14px 0 10px; background: var(--ink); color: #fff; text-decoration: none; text-align: center; font: 700 18px/1 var(--sans); padding: 18px; border: 1px solid var(--ink); }
-  a.open:hover { background: #333; }
-  a.open[data-ready="0"] { background: #fff; color: var(--sub); border-style: dashed; border-color: #888; }
-  .open-note { font-size: 14px; color: var(--sub); }
-  ol.plain { margin: 0 0 14px; padding-left: 1.4em; }
-  ol.plain li { margin: 2px 0; }
-
   /* ── 사용 순서 ── */
   ol.steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, 1fr); border-top: 2px solid var(--rule); border-left: 1px solid var(--rule); }
   ol.steps > li { border-right: 1px solid var(--rule); border-bottom: 1px solid var(--rule); padding: 16px 16px 18px; }
@@ -189,88 +178,10 @@
   </header>
   <p class="meta"><span>대상: 초·중·고 교원 (학교 Google 계정)</span><span>비용: 무료 · 설치 없음</span></p>
 
-  <!-- Ⅰ. 시작하기 (Canvas 공유 링크) -->
-  <section id="start" aria-labelledby="h-start">
-    <div class="band"><span class="no">Ⅰ</span><h2 id="h-start">시작하기</h2></div>
-    <div class="open-box">
-      <p>학교 Google 계정으로 로그인한 브라우저에서 아래 단추를 누르면 Gemini에 학교 문서 도우미가 열립니다.</p>
-      <!-- CANVAS_LINK: Gemini Canvas 공유 링크가 정해지면 href와 data-ready="1"을 채웁니다. -->
-      <a class="open" id="open-link" href="#prompt" data-ready="0">Gemini에서 학교 문서 도우미 열기</a>
-      <p class="open-note" id="open-note">공유 링크를 준비하고 있습니다. 그동안은 아래 <a href="#prompt">시작 프롬프트</a>로 쓰실 수 있습니다.</p>
-    </div>
-    <!-- 2단계 문구는 공유 링크를 다른 계정에서 열어 본 뒤 실제 단추 이름으로 고칩니다. -->
-    <ol class="steps">
-      <li>
-        <span class="step-no">1</span><h3>학교 계정으로 링크 열기</h3>
-        <p>위 단추를 누릅니다. 오른쪽 위 프로필이 학교 Google 계정(Workspace for Education)인지 확인하세요.</p>
-        <div class="shot"><span>화면 1 · 링크를 연 첫 화면</span></div>
-      </li>
-      <li>
-        <span class="step-no">2</span><h3>내 채팅으로 가져오기</h3>
-        <p>화면의 안내에 따라 이 앱을 내 채팅으로 엽니다. 빈 A4 용지가 열리고 “어떤 문서를 만들까요?”라고 묻습니다.</p>
-        <div class="shot"><span>화면 2 · 내 채팅에 열린 빈 용지</span></div>
-      </li>
-      <li>
-        <span class="step-no">3</span><h3>말로 문서 만들기</h3>
-        <p>만들 문서를 채팅으로 말합니다. 용지에 미리보기가 채워지면 고칠 점을 이어서 말합니다. 모르는 칸은 ○○로 남겨 두고 채팅으로 되묻습니다.</p>
-        <div class="shot"><span>화면 3 · 가정통신문 미리보기</span></div>
-      </li>
-      <li>
-        <span class="step-no">4</span><h3>내려받아 한/글에서 확인</h3>
-        <p>용지 위 <b>내려받기</b> 단추를 누르면 .hwpx 파일이 내 컴퓨터에 저장됩니다. 한/글에서 열어 마지막으로 확인하고 결재·발송합니다.</p>
-        <div class="shot"><span>화면 4 · 내려받은 파일을 한/글에서 연 모습</span></div>
-      </li>
-    </ol>
-  </section>
-
-  <!-- Ⅱ. 만들 수 있는 문서 -->
-  <section id="kinds" aria-labelledby="h-kinds">
-    <div class="band"><span class="no">Ⅱ</span><h2 id="h-kinds">만들 수 있는 문서</h2></div>
-    <table class="form kinds">
-      <tr><th scope="row">가정통신문</th><td><p>학교 서식에 맞춰 채웁니다. 회신서(동의서)를 붙일 수 있습니다.</p><p class="say">12월 19일 2학년 현장체험학습 가정통신문 써 줘. 회신서도 붙여 줘</p></td></tr>
-      <tr><th scope="row">회의록</th><td><p>메모를 주면 안건, 협의 내용, 결정 사항, 후속 조치로 나눠 정리합니다.</p><p class="say">어제 학년 협의회 회의록 정리해 줘</p></td></tr>
-      <tr><th scope="row">계획서·보고서</th><td><p>표지, 장 제목, □○- 개조식, 일정표·예산표·실적표를 씁니다.</p><p class="say">디지털 수업 나눔 운영 계획서 만들어 줘</p></td></tr>
-      <tr><th scope="row">시험지</th><td><p>머리말, 5지선다 문항, 보기·자료, 세트 문항을 만듭니다. 아래 주의 사항을 꼭 읽어 주세요.</p><p class="say">정보 2단원 5지선다 10문항 시험지 만들어 줘</p></td></tr>
-      <tr><th scope="row">일반 문서</th><td><p>제목과 문단으로 된 그 밖의 문서를 만듭니다.</p></td></tr>
-    </table>
-    <div class="notice" id="exam">
-      <strong>시험지는 반드시 한/글에서 확인하세요.</strong>
-      <ul class="dash">
-        <li>Canvas 미리보기는 한/글 화면과 비슷하게 그리지만, 쪽 나눔과 단 배치, 문항이 잘리는 위치는 한/글에서 열었을 때와 다를 수 있습니다.</li>
-        <li>인쇄 전에 한/글에서 열어 쪽 수, 문항 순서, 정답 표시, 배점 합계를 직접 확인하세요.</li>
-        <li>정답과 문항 내용은 Gemini가 쓴 것이므로 교사가 검토해야 합니다.</li>
-      </ul>
-    </div>
-  </section>
-
-  <!-- Ⅲ. 개인정보 -->
-  <section id="privacy" aria-labelledby="h-privacy">
-    <div class="band"><span class="no">Ⅲ</span><h2 id="h-privacy">개인정보와 보안</h2></div>
-    <table class="form">
-      <tr><th scope="row">문서 파일</th><td><p>한/글 파일을 만드는 엔진은 선생님의 브라우저 안에서 돌아갑니다. 만든 파일은 우리 쪽 서버로 올라가지 않습니다. 우리는 서버를 운영하지 않습니다.</p></td></tr>
-      <tr><th scope="row">채팅 내용</th><td><p>채팅에 적은 내용과 Canvas의 문서 내용은 Google Gemini로 전송됩니다. Gemini가 그 내용을 읽고 문서를 씁니다.</p></td></tr>
-      <tr><th scope="row">학교 계정</th><td><p>학교 계정(Google Workspace for Education)으로 쓴 대화는 Google이 AI 모델 학습에 쓰지 않고 사람이 검토하지 않는다고 안내하고 있습니다. 개인 Gmail 계정은 그렇지 않을 수 있으니 반드시 학교 계정을 쓰세요. <a href="https://support.google.com/a/answer/15706919?hl=ko" target="_blank" rel="noopener">Google 안내 보기</a></p></td></tr>
-      <tr><th scope="row">넣지 말 것</th><td>
-        <p>학교 계정이라도 채팅에는 다음을 적지 마세요.</p>
-        <ul class="dash">
-          <li>학생 실명, 학번과 이름을 함께 적은 명단</li>
-          <li>주민등록번호, 주소, 보호자 연락처</li>
-          <li>건강·상담·생활기록, 학교폭력 사안 같은 민감 정보</li>
-        </ul>
-        <p>이름이 필요한 칸은 ○○로 남겨 두고, 내려받은 뒤 한/글에서 직접 채우세요.</p>
-      </td></tr>
-    </table>
-  </section>
-
-  <!-- Ⅳ. 링크가 안 될 때: 시작 프롬프트 -->
+  <!-- Ⅰ. 시작 프롬프트 -->
   <section id="prompt" aria-labelledby="h-prompt">
-    <div class="band"><span class="no">Ⅳ</span><h2 id="h-prompt">링크가 안 될 때: 시작 프롬프트</h2></div>
-    <p style="margin:0 0 6px">링크가 열리지 않거나 내 채팅으로 가져올 수 없을 때는 같은 도우미를 직접 시작할 수 있습니다.</p>
-    <ol class="plain">
-      <li><a href="https://gemini.google.com/app" target="_blank" rel="noopener">gemini.google.com</a>을 학교 계정으로 열고, 입력창 아래 <b>도구</b>에서 <b>Canvas</b>를 고릅니다.</li>
-      <li>아래 단추로 시작 프롬프트를 복사해 채팅창에 붙여 넣고 보냅니다.</li>
-      <li>“오류가 발생한 것 같습니다”가 뜨면 답변 아래 <b>다시 생성</b>을 누르세요. 대부분 그다음에 Canvas가 열립니다.</li>
-    </ol>
+    <div class="band"><span class="no">Ⅰ</span><h2 id="h-prompt">시작 프롬프트</h2></div>
+    <p style="margin:0 0 14px">아래 단추를 눌러 복사한 뒤, Gemini 채팅창에 그대로 붙여 넣습니다. 이 글이 Gemini에게 학교 문서 도우미 역할과 문서 서식을 알려 줍니다.</p>
     <div class="prompt-box">
       <div class="prompt-head">
         <span class="label">시작 프롬프트</span>
@@ -386,6 +297,73 @@ mountDoc(DOC);
     </div>
   </section>
 
+  <!-- Ⅱ. 사용 순서 -->
+  <section id="steps" aria-labelledby="h-steps">
+    <div class="band"><span class="no">Ⅱ</span><h2 id="h-steps">사용 순서</h2></div>
+    <ol class="steps">
+      <li>
+        <span class="step-no">1</span><h3>학교 계정으로 Gemini 열기</h3>
+        <p><a href="https://gemini.google.com/app" target="_blank" rel="noopener">gemini.google.com</a>에 학교 Google 계정(Workspace for Education)으로 로그인합니다. 오른쪽 위 프로필에서 학교 계정인지 확인하세요.</p>
+        <div class="shot"><span>화면 1 · Gemini 첫 화면</span></div>
+      </li>
+      <li>
+        <span class="step-no">2</span><h3>Canvas 켜고 프롬프트 붙여 넣기</h3>
+        <p>입력창 아래 <b>도구</b>에서 <b>Canvas</b>를 고른 뒤, 복사한 시작 프롬프트를 붙여 넣고 보냅니다. 오른쪽에 빈 A4 용지가 열리고 “어떤 문서를 만들까요?”라고 묻습니다.</p>
+        <p>처음 붙여 넣었을 때 “오류가 발생한 것 같습니다”가 뜨면 답변 아래 <b>다시 생성</b>을 누르세요. 대부분 그다음에 Canvas가 열립니다.</p>
+        <div class="shot"><span>화면 2 · Canvas 선택과 빈 용지</span></div>
+      </li>
+      <li>
+        <span class="step-no">3</span><h3>말로 문서 만들기</h3>
+        <p>만들 문서를 채팅으로 말합니다. 용지에 미리보기가 채워지면 고칠 점을 이어서 말합니다. 모르는 칸은 ○○로 남겨 두고 채팅으로 되묻습니다.</p>
+        <div class="shot"><span>화면 3 · 가정통신문 미리보기</span></div>
+      </li>
+      <li>
+        <span class="step-no">4</span><h3>내려받아 한/글에서 확인</h3>
+        <p>용지 위 <b>내려받기</b> 단추를 누르면 .hwpx 파일이 내 컴퓨터에 저장됩니다. 한/글에서 열어 마지막으로 확인하고 결재·발송합니다.</p>
+        <div class="shot"><span>화면 4 · 내려받은 파일을 한/글에서 연 모습</span></div>
+      </li>
+    </ol>
+  </section>
+
+  <!-- Ⅲ. 만들 수 있는 문서 -->
+  <section id="kinds" aria-labelledby="h-kinds">
+    <div class="band"><span class="no">Ⅲ</span><h2 id="h-kinds">만들 수 있는 문서</h2></div>
+    <table class="form kinds">
+      <tr><th scope="row">가정통신문</th><td><p>학교 서식에 맞춰 채웁니다. 회신서(동의서)를 붙일 수 있습니다.</p><p class="say">12월 19일 2학년 현장체험학습 가정통신문 써 줘. 회신서도 붙여 줘</p></td></tr>
+      <tr><th scope="row">회의록</th><td><p>메모를 주면 안건, 협의 내용, 결정 사항, 후속 조치로 나눠 정리합니다.</p><p class="say">어제 학년 협의회 회의록 정리해 줘</p></td></tr>
+      <tr><th scope="row">계획서·보고서</th><td><p>표지, 장 제목, □○- 개조식, 일정표·예산표·실적표를 씁니다.</p><p class="say">디지털 수업 나눔 운영 계획서 만들어 줘</p></td></tr>
+      <tr><th scope="row">시험지</th><td><p>머리말, 5지선다 문항, 보기·자료, 세트 문항을 만듭니다. 아래 주의 사항을 꼭 읽어 주세요.</p><p class="say">정보 2단원 5지선다 10문항 시험지 만들어 줘</p></td></tr>
+      <tr><th scope="row">일반 문서</th><td><p>제목과 문단으로 된 그 밖의 문서를 만듭니다.</p></td></tr>
+    </table>
+    <div class="notice" id="exam">
+      <strong>시험지는 반드시 한/글에서 확인하세요.</strong>
+      <ul class="dash">
+        <li>Canvas 미리보기는 한/글 화면과 비슷하게 그리지만, 쪽 나눔과 단 배치, 문항이 잘리는 위치는 한/글에서 열었을 때와 다를 수 있습니다.</li>
+        <li>인쇄 전에 한/글에서 열어 쪽 수, 문항 순서, 정답 표시, 배점 합계를 직접 확인하세요.</li>
+        <li>정답과 문항 내용은 Gemini가 쓴 것이므로 교사가 검토해야 합니다.</li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- Ⅳ. 개인정보 -->
+  <section id="privacy" aria-labelledby="h-privacy">
+    <div class="band"><span class="no">Ⅳ</span><h2 id="h-privacy">개인정보와 보안</h2></div>
+    <table class="form">
+      <tr><th scope="row">문서 파일</th><td><p>한/글 파일을 만드는 엔진은 선생님의 브라우저 안에서 돌아갑니다. 만든 파일은 우리 쪽 서버로 올라가지 않습니다. 우리는 서버를 운영하지 않습니다.</p></td></tr>
+      <tr><th scope="row">채팅 내용</th><td><p>채팅에 적은 내용과 Canvas의 문서 내용은 Google Gemini로 전송됩니다. Gemini가 그 내용을 읽고 문서를 씁니다.</p></td></tr>
+      <tr><th scope="row">학교 계정</th><td><p>학교 계정(Google Workspace for Education)으로 쓴 대화는 Google이 AI 모델 학습에 쓰지 않고 사람이 검토하지 않는다고 안내하고 있습니다. 개인 Gmail 계정은 그렇지 않을 수 있으니 반드시 학교 계정을 쓰세요. <a href="https://support.google.com/a/answer/15706919?hl=ko" target="_blank" rel="noopener">Google 안내 보기</a></p></td></tr>
+      <tr><th scope="row">넣지 말 것</th><td>
+        <p>학교 계정이라도 채팅에는 다음을 적지 마세요.</p>
+        <ul class="dash">
+          <li>학생 실명, 학번과 이름을 함께 적은 명단</li>
+          <li>주민등록번호, 주소, 보호자 연락처</li>
+          <li>건강·상담·생활기록, 학교폭력 사안 같은 민감 정보</li>
+        </ul>
+        <p>이름이 필요한 칸은 ○○로 남겨 두고, 내려받은 뒤 한/글에서 직접 채우세요.</p>
+      </td></tr>
+    </table>
+  </section>
+
   <!-- Ⅴ. 자주 묻는 질문 -->
   <section id="faq" aria-labelledby="h-faq">
     <div class="band"><span class="no">Ⅴ</span><h2 id="h-faq">자주 묻는 질문</h2></div>
@@ -437,13 +415,6 @@ mountDoc(DOC);
 </main>
 
 <script>
-(() => {
-  const open = document.getElementById("open-link");
-  if (open.dataset.ready === "1") {
-    open.target = "_blank"; open.rel = "noopener";
-    document.getElementById("open-note").hidden = true;
-  }
-})();
 (() => {
   const ta = document.getElementById("prompt-text");
   const btn = document.getElementById("copy-btn");
