@@ -11,6 +11,8 @@
     "serve": "python3 scripts/serve.py",
     "playground:build": "node scripts/build-playground.mjs",
     "playground:serve": "python3 scripts/serve.py 8770 dist/playground",
+    "canvas:build": "node packages/hwpx-web/scripts/build_canvas.mjs",
+    "canvas:test": "node scripts/test-canvas.mjs",
     "playground:test": "node scripts/test-playground.mjs"
   },
   "devDependencies": {

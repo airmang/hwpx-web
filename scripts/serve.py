@@ -58,5 +58,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    print(f"serving {WEBROOT} at http://127.0.0.1:{PORT}/", flush=True)
-    http.server.ThreadingHTTPServer(("127.0.0.1", PORT), functools.partial(Handler, directory=str(WEBROOT))).serve_forever()
+    handler = functools.partial(Handler, directory=str(WEBROOT))
+    with http.server.ThreadingHTTPServer(("127.0.0.1", PORT), handler) as server:
+        print(f"serving {WEBROOT} at http://127.0.0.1:{server.server_port}/", flush=True)
+        server.serve_forever()

@@ -223,13 +223,11 @@ async function boot(reason) {
     $("v-py").textContent = `Pyodide ${info.pyodide} · Python ${v.python}`;
     state.booted = true;
     state.files = [];
-    if (state.input) {
-      state.files = await runner.request("putFile", { name: state.input.name, bytes: state.input.bytes.slice(0), input: true });
-    }
     renderFiles();
     const sec = ((performance.now() - t0) / 1000).toFixed(1);
     setStatus(`준비됨 · ${sec}초`);
     line(`${reason || "런타임 준비됨"} (${sec}초)`, "sys");
+    if (state.input) await stageInput(state.input);
     $("run").disabled = false;
   } catch (e) {
     setStatus("시작 실패");
@@ -241,10 +239,8 @@ async function restart() {
   if (state.busy) line("실행을 멈췄습니다.", "sys");
   state.busy = false;
   setRunLabel(false);
-  state.current = state.input ? state.input.name : null;
+  clearViews();
   await boot("다시 시작했습니다");
-  if (state.current) await show(state.current);
-  else clearViews();
 }
 
 function setRunLabel(running) {
@@ -333,10 +329,16 @@ async function openFile(file) {
   $("input-name").textContent = `INPUT = /work/${name}`;
   if (!state.booted) {
     line(`${name}을(를) 열었습니다. 런타임이 준비되면 올립니다.`, "sys");
-    await runner.ready.catch(() => {});
     return;
   }
-  state.files = await runner.request("putFile", { name, bytes: bytes.slice(0), input: true });
+  await stageInput(state.input);
+}
+
+async function stageInput(input) {
+  const { name, bytes } = input;
+  const files = await runner.request("putFile", { name, bytes: bytes.slice(0), input: true });
+  if (input !== state.input) return;
+  state.files = files;
   line(`열었습니다: /work/${name} (${fmtSize(bytes.byteLength)}) · 코드에서는 INPUT`, "sys");
   renderFiles();
   await show(name);
@@ -558,12 +560,11 @@ $("zoom").onchange = fitPages;
 $("examples").onchange = (e) => e.target.value && showExample(e.target.value);
 $("share").onclick = async () => {
   const url = `${location.origin}${location.pathname}#code=${await pack(getCode())}`;
-  history.replaceState(null, "", url);
   try {
     await navigator.clipboard.writeText(url);
     line("코드가 담긴 링크를 복사했습니다. (연 파일은 담기지 않습니다)", "sys");
   } catch {
-    line("주소창의 링크를 복사하세요. (연 파일은 담기지 않습니다)", "sys");
+    window.prompt("공유 링크를 복사하세요.", url);
   }
 };
 new ResizeObserver(() => fitPages()).observe($("pages"));
@@ -587,13 +588,15 @@ for (const ev of ["dragover", "drop"]) {
   if (hash.get("code")) {
     try {
       setCode(await unpack(hash.get("code")));
+      history.replaceState(null, "", location.pathname + location.search);
       $("example-source").textContent = "공유 링크의 코드";
     } catch {
       line("링크의 코드를 읽지 못했습니다.", "err");
     }
   } else if (hash.get("example")) {
     showExample(hash.get("example"));
-  } else if (localStorage.getItem(STORE)) {
+    history.replaceState(null, "", location.pathname + location.search);
+  } else if (localStorage.getItem(STORE) !== null) {
     setCode(localStorage.getItem(STORE));
     $("example-source").textContent = "지난번 코드";
   } else if (state.examples[0]) {

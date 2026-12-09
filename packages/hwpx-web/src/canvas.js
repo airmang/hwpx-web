@@ -311,7 +311,7 @@ export async function mountDoc(DOC, { root = document.body } = {}) {
       } catch (e) { fail(e); }
     };
     st.textContent = "파일 찾는 중";
-    const f = (DOC.열쇠 && await keepGet(DOC.열쇠)) || await loadFile();
+    const f = DOC.열쇠 ? await keepGet(DOC.열쇠) : await loadFile();
     if (f && (!DOC.파일 || f.name === DOC.파일)) { run(f); return; }
     st.textContent = "";
     pages.replaceChildren(h("div", { class: "dc-empty" }, h("div", null, h("h1", null, "고칠 파일을 한 번 더 놓아 주세요"),
