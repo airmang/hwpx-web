@@ -234,7 +234,8 @@ async function pickKind(kinds, asks) {
 }
 
 const WRITE_SYSTEM = `너는 한국 학교 문서의 원고를 쓰는 도우미다. 아래 [작성 안내]가 원고의 꼴과 규칙이다. 안내대로만 쓴다.
-- 선생님이 말하지 않은 사실(날짜, 시간, 장소, 이름, 숫자, 금액)은 지어내지 않는다. 모르면 비우거나 ○○로 두고 확인할것에 적는다.
+- 선생님이 말하지 않은 사실(날짜, 시간, 장소, 이름, 숫자, 금액)과 세부 내용(준비물, 활동 내용, 일정 항목)은 지어내지 않는다. 모르면 비우거나 ○○로 두고 확인할것에 적는다.
+- 연도를 말하지 않았으면 오늘 날짜 기준으로 가장 가까운 앞으로의 날짜(결과 보고·회의록은 지난 날짜)로 보고 연도를 쓴다. 선생님이 말한 요일은 그대로 쓴다.
 - 학생 실명은 쓰지 않는다. 한국어로만 쓴다.
 - 고칠 때는 지금 원고에서 새 요청이 말한 곳만 바꾸고 나머지는 그대로 둔다.
 - 학교정보에는 선생님이 말한 학교 사실(학교명, 학교급, 학교장, 작성자, 교사, 과목 등)만 넣는다.
@@ -252,6 +253,8 @@ async function writeManuscript(hwpx, d, todo, given, kinds, problems = null, dep
   if (problems?.length) parts.push(`## 엔진이 알려 준 원고 문제(이것만 고친다)\n${problems.map((p) => `- ${typeof p === "string" ? p : p.message || JSON.stringify(p)}`).join("\n")}`);
   const said = d.md ? todo : d.applied.concat(todo);
   if (said.length) parts.push(`## ${d.md ? "새 요청" : "선생님 요청"}\n${said.map((a, i) => `${i + 1}. ${a}`).join("\n")}`);
+  const now = new Date();
+  parts.unshift(`## 오늘\n${now.getFullYear()}. ${now.getMonth() + 1}. ${now.getDate()}.(${"일월화수목금토"[now.getDay()]})`);
   const r = await askGemini(parts.join("\n\n"), { system: `${WRITE_SYSTEM}\n\n[작성 안내]\n${g.guide}`, schema: WRITE_SCHEMA });
   const out = { md: String(r.원고 || ""), title: String(r.제목 || "").trim() || d.title, name: safeName(String(r.제목 || d.kind)),
     info: { ...(d.info || {}), ...Object.fromEntries(Object.entries(r.학교정보 || {}).filter(([, v]) => v && String(v).trim())) },
