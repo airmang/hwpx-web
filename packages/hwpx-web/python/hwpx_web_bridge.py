@@ -18,7 +18,7 @@ OUT = Path(os.environ.get("HWPX_WEB_OUT", "/hwpx-web/out"))
 
 def _setup() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
-    for sub in ("form", "report", "exam"):
+    for sub in ("form", "report", "exam", "worksheet", "assessment"):
         p = str(SCHOOL / sub)
         if p not in sys.path:
             sys.path.insert(0, p)
@@ -242,6 +242,71 @@ def compose_exam(md: str, stem: str = "시험지") -> dict:
             out["answers"] = extract_answers(back)
         out["heads"] = len(question_heads(back))
     return out
+
+
+# ---------------------------------------------------------------- worksheets (hwpx-school worksheet)
+
+
+def _md_problems(e: Exception) -> list[str]:
+    """The engines report hand-written markdown problems as one ValueError: a list of lines."""
+    lines = [ln.strip() for ln in str(e).splitlines() if ln.strip()]
+    if lines and lines[0].startswith("조판할 수 없다"):
+        lines = lines[1:]
+    return [ln[2:] if ln.startswith("- ") else ln for ln in lines] or [str(e)]
+
+
+def _worksheet_kit(school: str, teacher: str, subject: str) -> Path:
+    """A school kit made the way the worksheet docs say: copy the seed kit and fill its band slots."""
+    import shutil
+
+    src = SCHOOL / "worksheet" / "kits" / "standard"
+    kit = OUT / "_kits" / "worksheet"
+    shutil.rmtree(kit, ignore_errors=True)
+    shutil.copytree(src, kit)
+    data = json.loads((kit / "kit.json").read_text(encoding="utf-8"))
+    data["slots"] = {**data.get("slots", {}), "school": school, "teacher": teacher, "subject": subject}
+    (kit / "kit.json").write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return kit
+
+
+def compose_worksheet(md: str, school: str = "", teacher: str = "", subject: str = "", stem: str = "학습지") -> dict:
+    """Markdown (worksheet block grammar) -> worksheet .hwpx and .docx from the same plan."""
+    from worksheet.compose import compose
+
+    kit = _worksheet_kit(school, teacher, subject)
+    src = OUT / f"{stem}.md"
+    src.write_text(md, encoding="utf-8")
+    files = {}
+    try:
+        for ext in ("hwpx", "docx"):
+            path = OUT / f"{stem}.{ext}"
+            r = compose(src, kit, path)
+            files[ext] = str(path)
+            if ext == "hwpx":
+                report = {"pages": r.pages_estimate, "tables": r.tables, "valid": r.validate_ok}
+    except ValueError as e:
+        return {"ok": False, "lint": _md_problems(e)}
+    finally:
+        src.unlink(missing_ok=True)
+    return {"ok": True, "files": files, **report}
+
+
+# ---------------------------------------------------------------- performance assessments (hwpx-school assessment)
+
+
+def compose_assessment(md: str, stem: str = "수행평가") -> dict:
+    """Markdown (assessment grammar) -> 학생용 and 정답용 (answers as memos) .hwpx, checked before writing."""
+    from assessment.compose import compose
+
+    src = OUT / f"{stem}.md"
+    src.write_text(md, encoding="utf-8")
+    try:
+        r = compose(src, SCHOOL / "assessment" / "kits" / "standard", OUT / f"{stem}.hwpx")
+    except ValueError as e:
+        return {"ok": False, "lint": _md_problems(e)}
+    finally:
+        src.unlink(missing_ok=True)
+    return {"ok": True, "files": {"학생용": str(r.student), "정답용": str(r.answers)}, "items": r.items}
 
 
 def call(fn: str, args_json: str) -> str:
