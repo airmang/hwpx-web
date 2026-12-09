@@ -33,7 +33,7 @@ Pyodide 314.0.8에서 1,376개 모두 CPython과 결과가 일치했습니다. �
 
 검증하지 않은 것: Windows 한컴 재열기, Firefox·Safari·모바일, CDN에서의 실제 로딩 시간, 대용량 파일 취소·재시작.
 브라우저에서 불가능한 것: 한컴 COM·실제 렌더, python-hwpx-automation의 MCP 서버·LangChain·LlamaIndex 연동
-(automation 8.2.0의 `from_markdown`은 314.0.8에서 동작).
+(automation 8.3.0의 `from_markdown`은 314.0.8에서 동작).
 
 원자료는 [`results/2026-12-09/`](results/2026-12-09/)에 있습니다.
 
