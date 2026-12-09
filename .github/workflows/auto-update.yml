@@ -1,0 +1,107 @@
+name: auto-update
+
+# New python-hwpx / python-hwpx-automation releases and new hwpx-school commits reach teachers without
+# anyone touching this repo: bump the pins, rebuild, run every test, and merge to main only when all
+# pass. A failing update is left as an open pull request for a person (or Claude) to look at.
+on:
+  schedule:
+    - cron: "40 20 * * *"   # daily, 05:40 KST
+  workflow_dispatch:
+  repository_dispatch:
+    types: [engine-released]  # an upstream release workflow can ping this right away
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: auto-update
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    outputs:
+      merged: ${{ steps.merge.outputs.merged }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: astral-sh/setup-uv@v5
+      - name: Bump pins to the newest releases
+        id: bump
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python -m pip install -q packaging
+          python scripts/update_deps.py
+      - name: Regenerate derived files
+        if: steps.bump.outputs.changed == 'true'
+        run: |
+          (cd packages/hwpx-web && npm run gen)
+          npm ci
+          npm run canvas:build
+          cp dist/canvas/start.html dist/canvas/start.prompt.txt dist/canvas/start.shared.html apps/canvas/build/
+      - name: Test - SDK and bridge (CPython)
+        if: steps.bump.outputs.changed == 'true'
+        working-directory: packages/hwpx-web
+        run: |
+          HWPX=$(node -e 'import("./src/sdk/assets.js").then(m => console.log(m.PINS["python-hwpx"]))')
+          AUTO=$(node -e 'import("./src/sdk/assets.js").then(m => console.log(m.PINS["python-hwpx-automation"]))')
+          python -m pip install -q "python-hwpx==$HWPX" "python-hwpx-automation==$AUTO" pytest openpyxl python-docx pillow
+          npm run test:py
+      - name: Test - browser runtime, compat, SDK, Playground, Canvas
+        if: steps.bump.outputs.changed == 'true'
+        run: |
+          npx playwright install --with-deps chromium
+          bash scripts/setup.sh
+          bash scripts/compat.sh 60
+          (cd packages/hwpx-web && npm run test:assets && npm test && npm run test:browser)
+          npm run playground:build && npm run playground:test
+          npm run canvas:test
+      - name: Commit, open a pull request, merge
+        id: merge
+        if: steps.bump.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TITLE: ${{ steps.bump.outputs.title }}
+        run: |
+          branch="auto/engines-$(date -u +%Y%m%d-%H%M)"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$branch"
+          git add -A -- versions.json packages apps
+          git commit -qm "$TITLE"
+          git push -q origin "$branch"
+          n=$(gh api repos/${{ github.repository }}/pulls -f title="$TITLE" -f head="$branch" -f base=main \
+                -f body="Automatic engine update. All tests passed in [this run](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})." --jq .number)
+          gh api -X PUT repos/${{ github.repository }}/pulls/$n/merge -f merge_method=squash >/dev/null
+          echo "merged=true" >> "$GITHUB_OUTPUT"
+          echo "Merged #$n: $TITLE"
+      - name: Leave a pull request when tests fail
+        if: failure() && steps.bump.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TITLE: ${{ steps.bump.outputs.title }}
+        run: |
+          branch="auto/engines-failed-$(date -u +%Y%m%d-%H%M)"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B "$branch"
+          git add -A -- versions.json packages apps
+          git commit -qm "$TITLE (tests failed)" || true
+          git push -q origin "$branch"
+          gh api repos/${{ github.repository }}/pulls -f title="$TITLE (tests failed)" -f head="$branch" -f base=main \
+            -f body="Automatic engine update. Tests failed in [this run](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}); not merged." --jq .html_url
+
+  publish:
+    needs: update
+    if: needs.update.outputs.merged == 'true'
+    uses: ./.github/workflows/publish-canvas.yml

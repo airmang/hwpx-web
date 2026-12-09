@@ -222,6 +222,48 @@ async function planEdits(outline, asks) {
   return { changes, replace: (r.바꾸기 || []).filter((x) => x && x.찾기), cannot: (r.못함 || []).filter(Boolean) };
 }
 
+// Writing a new document: which kinds exist and how each manuscript looks come from hwpx-school at
+// run time (docKinds, docGuide). These prompts only say how to use what they are given.
+const PICK_SYSTEM = `너는 한국 학교 선생님의 요청을 보고 어떤 문서를 만들지 고른다. 주어진 종류 목록에서 하나만 고른다.
+맞는 종류가 없으면 "없음"을 고른다. 회신(참가 동의·신청)을 받아야 하는 안내문이면 회신서가 붙은 종류를 고른다.`;
+async function pickKind(kinds, asks) {
+  const names = kinds.map((k) => k.종류);
+  const r = await askGemini(`## 종류\n${kinds.map((k) => `- ${k.종류}: ${k.설명}`).join("\n")}\n\n## 선생님 요청\n${asks.join("\n")}`, {
+    system: PICK_SYSTEM, schema: { type: "OBJECT", properties: { 종류: { type: "STRING", enum: [...names, "없음"] } }, required: ["종류"] } });
+  return names.includes(r.종류) ? r.종류 : null;
+}
+
+const WRITE_SYSTEM = `너는 한국 학교 문서의 원고를 쓰는 도우미다. 아래 [작성 안내]가 원고의 꼴과 규칙이다. 안내대로만 쓴다.
+- 선생님이 말하지 않은 사실(날짜, 시간, 장소, 이름, 숫자, 금액)은 지어내지 않는다. 모르면 비우거나 ○○로 두고 확인할것에 적는다.
+- 학생 실명은 쓰지 않는다. 한국어로만 쓴다.
+- 고칠 때는 지금 원고에서 새 요청이 말한 곳만 바꾸고 나머지는 그대로 둔다.
+- 학교정보에는 선생님이 말한 학교 사실(학교명, 학교급, 학교장, 작성자, 교사, 과목 등)만 넣는다.
+- 제목은 화면 위에 보일 짧은 문서 이름이다.`;
+const WRITE_SCHEMA = { type: "OBJECT", properties: {
+  종류: { type: "STRING" }, 제목: { type: "STRING" }, 원고: { type: "STRING" },
+  학교정보: { type: "OBJECT", properties: { 학교명: { type: "STRING" }, 학교급: { type: "STRING" }, 학교장: { type: "STRING" }, 작성자: { type: "STRING" }, 교사: { type: "STRING" }, 과목: { type: "STRING" } } },
+  확인할것: { type: "ARRAY", items: { type: "STRING" } } }, required: ["제목", "원고", "확인할것"] };
+async function writeManuscript(hwpx, d, todo, given, kinds, problems = null, depth = 0) {
+  const g = hwpx.docGuide(d.kind);
+  const parts = [];
+  if (kinds && d.md) parts.push(`## 종류를 바꿔야 할 때만 종류에 새 이름을 쓴다(아니면 "${d.kind}")\n${kinds.map((k) => `- ${k.종류}: ${k.설명}`).join("\n")}`);
+  if (Object.keys(given).length || Object.keys(d.info || {}).length) parts.push(`## 이미 아는 학교 정보\n${JSON.stringify({ ...d.info, ...given }, null, 0)}`);
+  if (d.md) parts.push(`## 지금 원고\n${d.md}`);
+  if (problems?.length) parts.push(`## 엔진이 알려 준 원고 문제(이것만 고친다)\n${problems.map((p) => `- ${typeof p === "string" ? p : p.message || JSON.stringify(p)}`).join("\n")}`);
+  const said = d.md ? todo : d.applied.concat(todo);
+  if (said.length) parts.push(`## ${d.md ? "새 요청" : "선생님 요청"}\n${said.map((a, i) => `${i + 1}. ${a}`).join("\n")}`);
+  const r = await askGemini(parts.join("\n\n"), { system: `${WRITE_SYSTEM}\n\n[작성 안내]\n${g.guide}`, schema: WRITE_SCHEMA });
+  const out = { md: String(r.원고 || ""), title: String(r.제목 || "").trim() || d.title, name: safeName(String(r.제목 || d.kind)),
+    info: { ...(d.info || {}), ...Object.fromEntries(Object.entries(r.학교정보 || {}).filter(([, v]) => v && String(v).trim())) },
+    check: (r.확인할것 || []).map(String).filter((x) => x.trim()) };
+  const to = String(r.종류 || "").trim();
+  if (kinds && depth === 0 && to && to !== d.kind && kinds.some((k) => k.종류 === to)) {
+    // Kind changed (e.g. "회신서도 붙여 줘"): write again from the new kind's guide, using the old text.
+    return writeManuscript(hwpx, { ...d, ...out, kind: to }, todo, given, null, null, 1).then((o) => ({ ...o, kind: to }));
+  }
+  return out;
+}
+
 function dropZone(text, onFile) {
   const input = h("input", { type: "file", accept: ".hwp,.hwpx", style: { display: "none" } });
   const z = h("div", { class: "dc-drop", role: "button", tabindex: "0" }, h("b", null, text), "한글 파일(.hwp, .hwpx)을 여기에 끌어다 놓거나 눌러서 고르세요. 파일은 이 화면 안에서만 열려요.", input);
@@ -245,7 +287,12 @@ const stem = (n) => String(n || "문서").replace(/\.(hwpx?|HWPX?)$/, "");
 
 /**
  * Mount the chat-driven document view.
- * DOC shapes (Gemini writes one of these):
+ * DOC shapes. The start prompt only has Gemini write the first one; the app does the rest:
+ *   { 요청:["teacher's words", …], 학교정보:{ 학교명, 학교급, 작성자, 과목 } }
+ *     A new document: the kind and its manuscript rules come from hwpx-school at run time
+ *     (docKinds/docGuide); the in-app Gemini call writes and revises the manuscript. If a file was
+ *     dropped in this chat first, the same 요청 list edits that file instead.
+ * Older shapes (chats started from earlier start prompts) still work:
  *   { kind:"양식", kit:"가정통신문", form:"가정통신문_회신서", values:{...} }
  *   { kind:"보고서", plan:{ blocks:[...] } }
  *   { kind:"시험지", markdown:"---\n...\n---\n\n## 1. [5점] ..." }
@@ -262,8 +309,9 @@ export async function mountDoc(DOC, { root = document.body, 방 = "" } = {}) {
   s.textContent = DOC_CSS;
   document.head.appendChild(s);
 
-  const kind = DOC?.kind;
-  const title = DOC ? docTitle(DOC) : "새 문서";
+  const asks = [].concat(DOC?.요청 || []).map(String).filter((x) => x.trim());
+  const kind = DOC?.kind || (asks.length ? "요청" : undefined);
+  const title = DOC?.kind ? docTitle(DOC) : "새 문서";
   document.title = title;
   const st = h("span", { class: "st" }, kind ? "문서 엔진 준비 중" : "");
   const actions = h("span", { style: { display: "flex", gap: "8px" } });
@@ -271,7 +319,7 @@ export async function mountDoc(DOC, { root = document.body, 방 = "" } = {}) {
   const tabs = h("div", { class: "dc-tabs" });
   const pages = h("div", { class: "dc-pages" });
   root.append(
-    h("div", { class: "dc-bar" }, h("span", { class: "t" }, title), kind && h("span", { class: "k" }, KIND_LABEL[kind] || kind), h("span", { class: "sp" }), st, actions),
+    h("div", { class: "dc-bar" }, h("span", { class: "t" }, title), kind && kind !== "요청" && h("span", { class: "k" }, KIND_LABEL[kind] || kind), h("span", { class: "sp" }), st, actions),
     notes, h("div", { class: "dc-wrap" }, tabs, pages));
 
   const note = (text, k = "warn") => notes.append(h("div", { class: `hw-note ${k}` }, text));
@@ -301,6 +349,7 @@ export async function mountDoc(DOC, { root = document.body, 방 = "" } = {}) {
       actions.replaceChildren(saveLink(r.bytes, `${stem(f.name)}.hwpx`, ".hwpx로 내려받기"));
       if (room && await roomPut(room, "o", { name: f.name }, r.bytes)) {
         await roomPut(room, "c", { name: f.name, applied: [] }, new Uint8Array(0));
+        await roomPut(room, "d", { mode: "file", from: asks.length }, new Uint8Array(0));
         notes.prepend(h("div", { class: "hw-note ok" }, h("b", null, "이제 채팅창에 고칠 내용을 말하세요. "), "예: “학교명을 과천중학교로 바꿔 줘”, “2025를 2026으로 모두 바꿔 줘”. 파일은 이 브라우저 안에만 있어요."));
         ready(hwpx);
         return;
@@ -317,8 +366,17 @@ export async function mountDoc(DOC, { root = document.body, 방 = "" } = {}) {
     return;
   }
 
-  const asks = [].concat(DOC?.요청 || []).map(String).filter((x) => x.trim());
-  if (kind === "고치기" && asks.length) {
+  if (kind === "요청") {
+    st.textContent = "문서 엔진 준비 중";
+    const state = room ? (await roomGet(room, "d"))?.meta : null;
+    if (state?.mode === "file") { await editOwn(asks.slice(state.from || 0)); return; }
+    await writeDoc(state);
+    return;
+  }
+
+  if (kind === "고치기" && asks.length) { await editOwn(asks); return; }
+
+  async function editOwn(asks) {
     st.textContent = "파일 찾는 중";
     const orig = room && await roomGet(room, "o");
     if (!orig) {
@@ -362,7 +420,77 @@ export async function mountDoc(DOC, { root = document.body, 방 = "" } = {}) {
       note("미리보기는 엔진이 실제 파일을 그린 화면이에요. 쪽·줄 나눔은 추정이라 한/글과 조금 다를 수 있어요.", "info");
       ready(hwpx);
     } catch (e) { fail(e); }
-    return;
+  }
+
+  // A document asked for in words: hwpx-school says which kinds exist and how each manuscript is
+  // written; the in-app Gemini call picks the kind and writes (then revises) the manuscript; the
+  // engine builds the real file. Nothing about any kind is written in this app or the start prompt.
+  async function writeDoc(state) {
+    pages.replaceChildren(h("div", { class: "dc-wait" }, "문서를 만드는 중이에요"));
+    try {
+      const hwpx = await loadHwpx({ features: [], onProgress: (p) => { st.textContent = p.label; } });
+      const fresh = !(state?.mode === "doc" && Array.isArray(state.applied) && state.applied.length <= asks.length
+        && state.applied.every((a, i) => a === asks[i]));
+      let d = fresh ? { mode: "doc", applied: [], info: {}, check: [] } : { ...state };
+      const todo = asks.slice(d.applied.length);
+      const given = { ...(DOC.학교정보 || {}) };
+      if (todo.length) {
+        const kinds = hwpx.docKinds();
+        if (!d.kind) {
+          st.textContent = "어떤 문서인지 보는 중";
+          d.kind = await pickKind(kinds, asks);
+          if (!d.kind) {
+            st.textContent = "";
+            pages.replaceChildren(h("div", { class: "dc-empty" }, h("div", null, h("h1", null, "이 문서는 아직 만들 수 없어요"),
+              h("p", { class: "m" }, "지금 만들 수 있는 문서예요. 이 중 하나로 말해 주세요."),
+              h("ul", null, kinds.map((k) => h("li", null, `${k.종류.replace(/_/g, " ")} — ${k.설명}`))))));
+            return;
+          }
+        }
+        st.textContent = d.md ? "원고 고치는 중" : "원고 쓰는 중";
+        await tick();
+        const w = await writeManuscript(hwpx, d, todo, given, kinds);
+        Object.assign(d, w);
+      }
+      st.textContent = "문서 조판 중";
+      await tick();
+      let r = await hwpx.makeDoc(d.kind, d.md, { name: d.name || d.kind, profile: { ...d.info, ...given } });
+      if (!r.ok && todo.length) {
+        // The engine names what is wrong with the manuscript; one more pass with that list.
+        st.textContent = "원고 다듬는 중";
+        Object.assign(d, await writeManuscript(hwpx, d, [], given, null, r.problems));
+        r = await hwpx.makeDoc(d.kind, d.md, { name: d.name || d.kind, profile: { ...d.info, ...given } });
+      }
+      if (!r.ok) throw Object.assign(new Error("원고 형식을 확인해 주세요"), { lint: r.problems });
+      d.applied = asks;
+      if (room && todo.length) await roomPut(room, "d", d, new Uint8Array(0));
+      const label = d.kind.replace(/_/g, " ");
+      const docTitleText = d.title || label;
+      root.querySelector(".dc-bar .t").textContent = docTitleText;
+      document.title = docTitleText;
+      root.querySelector(".dc-bar .k")?.remove();
+      root.querySelector(".dc-bar .t").after(h("span", { class: "k" }, label));
+      st.textContent = "미리보기 그리는 중";
+      await tick();
+      const shown = r.files.filter((f) => /\.hwpx$/i.test(f.name));
+      const previews = shown.map((f) => hwpx.previewPages(f.bytes, f.name));
+      showPages(pages, previews[0]);
+      tabs.replaceChildren();
+      if (shown.length > 1) {
+        const seg = h("div", { class: "hw-seg", role: "radiogroup" });
+        const draw = (i) => seg.replaceChildren(...shown.map((f, j) => h("button", { type: "button", role: "radio", "aria-checked": String(i === j), class: i === j ? "on" : "", onclick: () => { draw(j); showPages(pages, previews[j]); } }, f.label)));
+        draw(0);
+        tabs.append(seg);
+      }
+      actions.replaceChildren(...r.files.map((f, i) => saveLink(f.bytes, f.name, r.files.length > 1 ? `${f.label} 내려받기` : "내려받기", i === 0 ? "primary" : "")));
+      for (const c of d.check || []) note(`확인해 주세요: ${c}`);
+      for (const w of r.notes || []) note(explain(w), "info");
+      const quiet = new Set(["교육목표", "누리집", "학교영문명", "회신안내", "불참", "주소", "전화"]);
+      const blank = (r.blanks || []).filter((k) => !quiet.has(k));
+      if (blank.length) note(`비어 있는 칸: ${blank.join(", ")}. 채팅에서 알려 주면 채워요.`);
+      note("미리보기는 엔진이 실제 파일을 그린 화면이에요. 쪽·줄 나눔은 추정이라 한/글과 조금 다를 수 있어요.", "info");
+      ready(hwpx);
+    } catch (e) { fail(e); }
   }
 
   if (kind === "고치기") {

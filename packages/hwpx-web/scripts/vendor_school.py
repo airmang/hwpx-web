@@ -18,10 +18,13 @@ SETS = [
     ("exam/exam_kit", "*"), ("exam/kits/synthetic", "*"),
     ("worksheet/worksheet", "*"), ("worksheet/kits/standard", "*"),
     ("assessment/assessment", "*"), ("assessment/kits/standard", "*"),
+    # the document catalog: kinds, writing guides and markdown converters (pure Python + catalog.json)
+    ("openwebui", ["guides.py", "settings.py", "md2form.py", "md2report.py", "md2gian.py", "dates.py",
+                   "langfix.py", "worker.py", "catalog.json"]),
 ]
 files = []
-for rel, _ in SETS:
-    for f in sorted((src / rel).rglob("*")):
+for rel, pick in SETS:
+    for f in sorted((src / rel).rglob("*")) if pick == "*" else [src / rel / n for n in pick]:
         if f.is_file() and "__pycache__" not in f.parts and f.suffix not in (".pyc",) and f.name != ".DS_Store":
             r = f.relative_to(src).as_posix()
             (dst / r).parent.mkdir(parents=True, exist_ok=True)

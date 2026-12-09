@@ -1,0 +1,42 @@
+name: publish-canvas
+
+# Teachers' start prompts import apps/canvas/build/hwpx-canvas.js from jsdelivr gh@main. After a merge
+# that changes it, drop jsdelivr's cached copy so the new engine reaches them within minutes, then
+# check the live starter end to end.
+on:
+  push:
+    branches: [main]
+    paths: ["apps/canvas/build/**"]
+  workflow_dispatch:
+  workflow_call:  # auto-update merges with GITHUB_TOKEN, which starts no push workflows; it calls this
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Purge jsdelivr cache
+        run: |
+          for f in apps/canvas/build/hwpx-canvas.js; do
+            curl -fsS "https://purge.jsdelivr.net/gh/airmang/hwpx-web@main/$f" | head -c 400; echo
+          done
+      - name: Wait until jsdelivr serves this commit's bundle
+        run: |
+          want=$(sha256sum apps/canvas/build/hwpx-canvas.js | cut -d' ' -f1)
+          for i in $(seq 1 20); do
+            got=$(curl -fsSL "https://cdn.jsdelivr.net/gh/airmang/hwpx-web@main/apps/canvas/build/hwpx-canvas.js" | sha256sum | cut -d' ' -f1)
+            [ "$got" = "$want" ] && echo "live after $i tries" && exit 0
+            sleep 30
+          done
+          echo "jsdelivr still serves an older bundle"; exit 1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run canvas:build
+      - name: Live starter works (bundle from jsdelivr, not this checkout)
+        run: CANVAS_LIVE=1 npm run canvas:test

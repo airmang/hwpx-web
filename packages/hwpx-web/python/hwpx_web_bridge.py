@@ -18,7 +18,7 @@ OUT = Path(os.environ.get("HWPX_WEB_OUT", "/hwpx-web/out"))
 
 def _setup() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
-    for sub in ("form", "report", "exam", "worksheet", "assessment"):
+    for sub in ("form", "report", "exam", "worksheet", "assessment", "openwebui"):
         p = str(SCHOOL / sub)
         if p not in sys.path:
             sys.path.insert(0, p)
@@ -310,6 +310,136 @@ def compose_assessment(md: str, stem: str = "수행평가") -> dict:
     finally:
         src.unlink(missing_ok=True)
     return {"ok": True, "files": {"학생용": str(r.student), "정답용": str(r.answers)}, "items": r.items}
+
+
+# ---------------------------------------------------------------- document catalog (hwpx-school openwebui/guides)
+# The kinds, their writing guides and the markdown -> engine converters all live in hwpx-school; the
+# browser only runs them. A new kind or a changed spec there shows up here without touching this repo.
+
+
+def doc_kinds(engines: list | None = None) -> list[dict]:
+    """[{종류, 엔진, 설명}] that the given engines can build."""
+    import guides
+
+    return guides.kinds(engines)
+
+
+def doc_guide(kind: str) -> dict:
+    """hwpx-school's writing guide for one kind: {ok, doc_type, guide} (or ok False with the kind list)."""
+    import guides
+
+    return guides.guide(kind, host="canvas")
+
+
+def doc_spec(kind: str) -> dict:
+    import guides
+
+    key = guides.guide(kind, host="canvas").get("doc_type") or kind
+    spec = guides.doc_spec(key)
+    if not spec:
+        raise ValueError(f"unknown document kind: {kind}")
+    engine, kit, form = spec
+    return {"kind": key, "engine": engine, "kit": kit, "form": form}
+
+
+def _school_info(profile: dict | None) -> dict:
+    """Teacher-given school facts, plus what form kits derive (학교장 from 학교명 and so on)."""
+    return {k: str(v).strip() for k, v in (profile or {}).items() if v not in (None, "") and str(v).strip()}
+
+
+def make_doc(kind: str, markdown: str, stem: str = "", profile: dict | None = None) -> dict:
+    try:
+        return _make_doc(kind, markdown, stem, profile)
+    except ValueError as e:  # the engines report manuscript problems as ValueError
+        return {"ok": False, "kind": kind, "problems": _md_problems(e)}
+
+
+def _make_doc(kind: str, markdown: str, stem: str = "", profile: dict | None = None) -> dict:
+    """Manuscript written per doc_guide(kind) -> files [{label, name, file}], notes, blanks.
+
+    Same steps as hwpx-school's openwebui worker (dates fixed, front matter normalised, blocks
+    closed, markdown converted), but in-process: the engines run here, not through the MCP server.
+    """
+    import re
+
+    import dates
+    import worker  # noqa: F401  (normalize_front_matter, close_blocks; it imports the MCP server lazily)
+    from hwpx import HwpxDocument
+
+    spec = doc_spec(kind)
+    key, engine, kit, form = spec["kind"], spec["engine"], spec["kit"], spec["form"]
+    stem = re.sub(r'[\\/:*?"<>|]+', " ", stem or key).strip() or key
+    md = markdown or ""
+    if len(md.strip()) < 10:
+        return {"ok": False, "kind": key, "problems": ["원고가 비어 있습니다."]}
+    info = _school_info(profile)
+    notes: list[str] = []
+    direction = "past" if key in ("결과보고서", "회의록") or key.startswith("학교폭력") else "future"
+    if engine != "exam":  # 시험지 머리말은 exam_kit 이 따로 검사한다(학년도·시행 꼴)
+        md, date_notes = dates.fix_weekdays(md, direction)
+        notes += date_notes
+    files: list[dict] = []
+    blanks: list[str] = []
+
+    def one(label: str, path: str | None) -> None:
+        if path and os.path.exists(path):
+            files.append({"label": label, "name": os.path.basename(path), "file": path})
+
+    if engine == "form":
+        import md2form
+
+        fill, warns, missing = md2form.convert(kit, form, md, profile=info)
+        notes += warns
+        r = _fill_form_data(kit, fill, stem)
+        if not r["ok"]:
+            return {"ok": False, "kind": key, "problems": [str(r.get("notes") or "서식을 채우지 못했습니다.")]}
+        one(key, r["file"])
+        blanks = list(r.get("blank") or [])
+    elif engine == "report":
+        import md2report
+
+        plan, warns = md2report.convert(md)
+        notes += warns
+        r = make_report(plan, name=f"{stem}.hwpx")
+        if not r["ok"]:
+            return {"ok": False, "kind": key, "problems": [str(e) for e in r.get("errors") or []] or ["보고서를 만들지 못했습니다."]}
+        notes += [str(w) for w in r.get("warnings") or []]
+        one(key, r["file"])
+    elif engine == "exam":
+        r = compose_exam(md, stem=stem)
+        if not r["ok"]:
+            return {"ok": False, "kind": key, "problems": [f"{p['line']}행: {p['message']}" for p in r["lint"]]}
+        for label, path in r["files"].items():
+            one(label, path)
+        notes += [f for fs in r["findings"].values() for f in fs]
+    elif engine in ("worksheet", "assessment"):
+        text, fm_notes = worker.normalize_front_matter(md, engine, stem)
+        text, close_notes = worker.close_blocks(text, engine)
+        notes += fm_notes + close_notes
+        if engine == "worksheet":
+            r = compose_worksheet(text, school=info.get("학교명", ""), teacher=info.get("교사", info.get("작성자", "")),
+                                  subject=info.get("과목", ""), stem=stem)
+        else:
+            r = compose_assessment(text, stem=stem)
+        if not r["ok"]:
+            return {"ok": False, "kind": key, "problems": r["lint"]}
+        for label, path in r["files"].items():
+            one({"hwpx": key, "docx": "워드(.docx)"}.get(label, label), path)
+    else:
+        return {"ok": False, "kind": key, "problems": [f"이 자리에서는 '{key}'를 만들 수 없습니다."]}
+    for f in files:
+        f["valid"] = HwpxDocument.open(f["file"]).validate().ok if f["file"].endswith(".hwpx") else None
+    return {"ok": bool(files), "kind": key, "engine": engine, "files": files, "notes": notes, "blanks": blanks}
+
+
+def _fill_form_data(kit: str, fill: dict, stem: str) -> dict:
+    import form_kit
+
+    path = _out(f"{stem}.hwpx")
+    r = form_kit.fill(fill, SCHOOL / "form" / "kits" / kit, path)
+    ok = bool(r.get("ok")) and os.path.exists(path)
+    return {"ok": ok, "file": path if ok else None, "blank": r.get("빈칸", []),
+            "notes": {k: v for k, v in r.items() if k not in ("ok", "채움", "빈칸")}}
 
 
 def call(fn: str, args_json: str) -> str:
