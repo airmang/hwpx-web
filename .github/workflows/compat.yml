@@ -47,4 +47,8 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - run: npm run canvas:build
+      - name: Committed starter and bundle are up to date (teachers load apps/canvas/build from main)
+        run: |
+          cp dist/canvas/start.html dist/canvas/start.prompt.txt dist/canvas/start.shared.html apps/canvas/build/
+          git diff --exit-code -- apps/canvas/build
       - run: npm run canvas:test

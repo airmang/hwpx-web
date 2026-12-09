@@ -19,6 +19,23 @@ try {
   browser = await chromium.launch({ executablePath: process.env.CHROME });
   const page = await browser.newPage();
   page.setDefaultTimeout(90000);
+  // The starter imports the bundle from jsdelivr gh@main. Serve this checkout's bundle instead, unless
+  // CANVAS_LIVE=1 (the after-merge check of what teachers actually get).
+  if (!process.env.CANVAS_LIVE) {
+    const bundle = await readFile(path.join(root, "apps/canvas/build/hwpx-canvas.js"));
+    await page.route("https://cdn.jsdelivr.net/gh/airmang/hwpx-web@main/**", (route) =>
+      route.fulfill({ body: bundle, contentType: "text/javascript", headers: { "access-control-allow-origin": "*" } }));
+  }
+  // The in-app Gemini call, answered from hwpx-school's own guide: pick a kind, then a manuscript.
+  const gemini = [];
+  await page.route("https://generativelanguage.googleapis.com/**", async (route) => {
+    const req = JSON.parse(route.request().postData() || "{}");
+    const sys = req.systemInstruction?.parts?.[0]?.text || "";
+    gemini.push(sys);
+    const out = sys.includes("어떤 문서를 만들지 고른다") ? { 종류: "가정통신문" }
+      : { 제목: "현장체험학습 안내", 원고: "## 제목\n현장체험학습 안내\n## 인사말\n현장체험학습을 안내드립니다.\n## 본문\n1. 장소: 국립과천과학관", 학교정보: {}, 확인할것: ["일시"] };
+    await route.fulfill({ contentType: "application/json", body: JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(out) }] } }] }) });
+  });
   let doc = { kind: "문서", title: "복원 시험", paragraphs: ["공개 전 점검"] };
   for (const starter of ["start.html", "start.inline.html"]) {
     const url = new URL("dist/canvas/" + starter, base).href;
@@ -35,6 +52,17 @@ try {
     const bytes = await readFile(await download.path());
     assert.deepEqual(bytes.subarray(0, 4), Buffer.from([0x50, 0x4b, 3, 4]));
     console.log("PASS generate, preview and download:", starter);
+
+    // A request in words: the kind and manuscript rules come from hwpx-school at run time.
+    doc = { 요청: ["현장체험학습 가정통신문 써 줘"], 학교정보: { 학교명: "과천중학교" } };
+    await page.reload();
+    const [d2] = await Promise.all([page.waitForEvent("download"), page.getByText("내려받기", { exact: true }).click()]);
+    assert.equal(d2.suggestedFilename(), "현장체험학습 안내.hwpx");
+    await page.frameLocator(".dc-frame").first().getByText("과천중학교").first().waitFor();
+    await page.getByText("확인해 주세요: 일시").waitFor();
+    assert.ok(gemini.some((s) => s.includes("[작성 안내]") && s.includes("인사말")), "writer got hwpx-school's guide");
+    console.log("PASS request -> hwpx-school kind and guide -> document:", starter);
+    doc = { kind: "문서", title: "복원 시험", paragraphs: ["공개 전 점검"] };
 
     if (starter === "start.inline.html") {
       doc = null;
