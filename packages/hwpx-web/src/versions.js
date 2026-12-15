@@ -4,7 +4,7 @@ export const VERSIONS = {
   // Fixed-address keep page (docs/keep.html via GitHub Pages): holds the teacher's encrypted file across Canvas re-runs.
   keep: "https://airmang.github.io/hwpx-web/docs/keep.html",
   wheels: [
-    { name: "python-hwpx", version: "7.3.1" },
+    { name: "python-hwpx", version: "7.3.2" },
     { name: "python-hwpx-automation", version: "8.3.1" },
     { name: "et-xmlfile", version: "2.0.0", feature: "form" },
     { name: "openpyxl", version: "3.1.5", feature: "form" },
