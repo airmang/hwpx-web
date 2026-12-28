@@ -16,6 +16,7 @@
 
 from __future__ import annotations
 
+import inspect
 import json
 import re
 import shutil
@@ -30,6 +31,40 @@ from .derive import derive, inputs
 
 KIT_FILE = "kit.json"
 NEED_FORM = "학교 양식 필요"
+
+
+_LOOSE = re.compile(r"[\s,.?!·…~]")  # 겹침을 볼 때 띄어쓰기·문장부호는 보지 않는다
+
+
+def _drop_repeat(value: str, above: str) -> str:
+    """서식이 자리 바로 위에 이미 찍어 둔 글(예: '학부모님 안녕하십니까?')로 값이 시작하면 그 앞부분을 뺀다.
+
+    에이전트가 인사말 칸에 인사를 또 쓰면 인쇄물에 같은 인사가 두 번 나온다. 서식 글은 그대로 두고 값만 다듬는다.
+    """
+    want = _LOOSE.sub("", above)
+    if len(want) < 4 or not _LOOSE.sub("", value).startswith(want):
+        return value
+    got = 0
+    for i, ch in enumerate(value):
+        if not _LOOSE.match(ch):
+            got += 1
+            if got == len(want):
+                return value[i + 1:].lstrip(" \t,.?!·…~\n")
+    return value
+
+
+def _line_above(plain: str, key: str) -> str:
+    """plain 글에서 {{key}} 바로 위(빈 줄은 건너뜀) 한 줄 — 다른 자리표시가 있는 줄이면 빈 글."""
+    at = plain.find("{{" + key + "}}")
+    if at < 0:
+        return ""
+    line_start = plain.rfind("\n", 0, at) + 1
+    if plain[line_start:at].strip():  # 같은 줄 앞에 글이 있으면 그 글이 '위'다
+        above = plain[line_start:at]
+    else:
+        lines = [ln for ln in plain[:line_start].split("\n") if ln.strip()]
+        above = lines[-1] if lines else ""
+    return "" if "{{" in above else above.strip()
 
 
 def need_form(kit_dir: str | Path, name: str) -> dict[str, Any]:
@@ -196,43 +231,101 @@ def _fill_roster(doc: HwpxDocument, header: list[str], people: list[dict[str, An
     return {"ok": True, "사람": filled, "늘린행": max(0, len(people) - room)}
 
 
-def rows(document: str | Path, kit_dir: str | Path, name: str | None = None) -> dict[str, Any]:
+def rows(
+    document: str | Path, kit_dir: str | Path, name: str | None = None, *,
+    preserve_whitespace: bool = False, preserve_blank_rows: bool = False,
+) -> dict[str, Any]:
     """다 쓴 문서에서 킷 서식의 명단 표와 칸을 읽어 낸다 — 읽기만 한다.
 
+    preserve_whitespace는 앞뒤 공백을, preserve_blank_rows는 비어 있는 행도 보존한다.
+    저장 후 원본 값과 실제 행 위치를 대조할 때 쓴다.
     지난 회의 조치대장(선생님이 한/글에서 '조치 결과'를 손으로 적은 파일)이나 지난 회의록의 '후속 조치' 칸을 다음
-    회의록으로 이어 쓸 때처럼, 채운 값을 다시 돌려받는 데 쓴다. 칸이 모두 빈 행은 건너뛴다. 칸은 이름표 한 걸음
+    회의록으로 이어 쓸 때처럼, 채운 값을 다시 돌려받는 데 쓴다. 기본적으로 칸이 모두 빈 행은 건너뛴다. 칸은 이름표 한 걸음
     (`이름표 > right|down`)으로 된 것만 읽고, 이름표가 문서에 하나뿐일 때만 돌려준다.
     """
+    def displayed(value: str) -> str:
+        return value if preserve_whitespace else value.strip()
+
     kit_dir = Path(kit_dir)
     forms = {n: v for n, v in load_kit(kit_dir).get("서식", {}).items() if v.get("명단") or v.get("칸")}
     name = name or (next(iter(forms)) if len(forms) == 1 else None)
     if name not in forms:
         return {"ok": False, "까닭": "서식 이름을 모름", "서식": name, "있는서식": list(forms)}
-    doc = open_form(document)
-    fields: dict[str, str] = {}
-    for key, path in forms[name].get("칸", {}).items():
-        m = re.fullmatch(r"(.+?) > (right|down)", path, flags=re.S)
-        if m and not re.search(r"\[\d+\]$", m.group(1)):
-            hit = find_cell_by_label(doc, m.group(1), m.group(2))
-            if hit["count"] == 1:
-                fields[key] = hit["matches"][0]["target_cell"]["text"].strip()
-    found: dict[str, list[dict[str, str]]] = {}
-    missing: list[str] = []
-    for roster, rspec in forms[name].get("명단", {}).items():
-        header = rspec["머리"]
-        hit = _find_roster_table(doc, header)
-        if hit is None:
-            missing.append(roster)
-            continue
-        table, head_row, cols = hit
-        people = []
-        for r in range(head_row + 1, table.row_count):
-            row = {h: _cell_text(table, r, c).strip() for h, c in zip(header, cols)}
-            if any(row.values()):
-                people.append(row)
-        found[roster] = people
+    with open_form(document) as doc:
+        fields: dict[str, str] = {}
+        for key, path in forms[name].get("칸", {}).items():
+            m = re.fullmatch(r"(.+?) > (right|down)", path, flags=re.S)
+            if m and not re.search(r"\[\d+\]$", m.group(1)):
+                hit = find_cell_by_label(doc, m.group(1), m.group(2))
+                if hit["count"] == 1:
+                    fields[key] = displayed(hit["matches"][0]["target_cell"]["text"])
+        found: dict[str, list[dict[str, str]]] = {}
+        missing: list[str] = []
+        for roster, rspec in forms[name].get("명단", {}).items():
+            header = rspec["머리"]
+            hit = _find_roster_table(doc, header)
+            if hit is None:
+                missing.append(roster)
+                continue
+            table, head_row, cols = hit
+            people = []
+            # 읽는 동안 표의 구조는 변하지 않는다. 각 칸마다 전체 격자를 다시 만들지 않는다.
+            grid = table.cell_map
+            for r in range(head_row + 1, table.row_count):
+                row = {
+                    h: displayed(grid[r][c].cell.text) if grid[r][c].is_anchor else ""
+                    for h, c in zip(header, cols)
+                }
+                if preserve_blank_rows or any(row.values()):
+                    people.append(row)
+            found[roster] = people
     return {"ok": not missing, "서식": name, "명단": found, "칸": fields,
             **({"까닭": "머리 행을 찾지 못함", "못찾은명단": missing} if missing else {})}
+
+
+def _cut_indices(data: Path | bytes) -> set[int]:
+    """본문 표 순서는 행·열 편집으로 바뀌지 않는다. 복사본에서만 전체 수리를 시험한다."""
+    with HwpxDocument.open(data) as probe:
+        cut = [t.element for t in probe.tables.fix_page_overflow()]
+        return {i for i, t in enumerate(probe.tables.all) if any(t.element is e for e in cut)}
+
+
+def _flow_new_tables(doc: HwpxDocument, original: set[int] | None) -> tuple[int, bool]:
+    """보정한 표 수와 구버전 저장 영수증에서 빠질 수 있는 기존 넘침 여부를 준다."""
+    fix = doc.tables.fix_page_overflow
+    if original is None:
+        return len(fix(scope="edited")), False
+    tables = doc.tables.all
+    if not original:
+        return len(fix()), False
+    current = _cut_indices(doc.to_bytes())
+    added = current - original
+    for index in added:
+        table = tables[index]
+        if table.treat_as_char:
+            table.treat_as_char = False
+        if table.page_split != "CELL":
+            table.page_split = "CELL"
+    return len(added), bool(current & original)
+
+
+def _is_gray(color: str | None) -> bool:
+    """옅은 회색 글자인가 — 서식이 쓰는 법을 적는 안내 글 색이다. 검정에 가까운 회색과 빨강·파랑은 서식의 뜻으로 보고 둔다."""
+    m = re.fullmatch(r"#([0-9A-Fa-f]{2})([0-9A-Fa-f]{2})([0-9A-Fa-f]{2})", color or "")
+    if m is None:
+        return False
+    rgb = [int(x, 16) for x in m.groups()]
+    return max(rgb) - min(rgb) <= 0x10 and min(rgb) >= 0x60
+
+
+def _blacken(doc: HwpxDocument, cell: Any) -> None:
+    """채운 칸의 옅은 회색 글을 검정으로 — 값은 그 칸 첫 글 조각의 모양을 물려받는데, 그 조각이 회색 안내 글이나 빈칸이면
+    선생님이 쓴 값까지 회색으로 찍힌다. 색만 바꾸고 글꼴·크기는 그대로 둔다."""
+    for paragraph in cell.paragraphs:
+        for run in paragraph.runs:
+            style = doc.styles.char_property(run.char_pr_id_ref) if run.text.strip() else None
+            if style is not None and _is_gray(style.attributes.get("textColor")):
+                run.char_pr_id_ref = doc.styles.ensure_run(base_char_pr_id_ref=run.char_pr_id_ref, color="#000000")
 
 
 def fill(data: dict[str, Any], kit_dir: str | Path, output: str | Path) -> dict[str, Any]:
@@ -277,7 +370,9 @@ def fill(data: dict[str, Any], kit_dir: str | Path, output: str | Path) -> dict[
         paths[path] = value
         path_names[path] = key
     result = fill_by_path(doc, paths) if paths else {"applied": [], "failed": []}
+    tables = doc.tables.with_nested if result["applied"] else ()  # 채우기 답의 table_index와 같은 차례
     for item in result["applied"]:
+        _blacken(doc, tables[item["table_index"]].cell_map[item["row"]][item["col"]].cell)
         filled.append(path_names.get(item["path"], item["path"]))
     for item in result["failed"]:
         failed.append({"칸": path_names.get(item["path"], item["path"]), "까닭": item["reason"]})
@@ -286,8 +381,9 @@ def fill(data: dict[str, Any], kit_dir: str | Path, output: str | Path) -> dict[
     defaults: dict[str, str] = spec.get("기본값", {})  # 빈 값이면 서식에 원래 적힌 글(□, 'OO고등학교')을 되살린다
     made = derive(rules, values, defaults)  # 빈 자리를 학교명·학교급에 맞춰(학교장 → 가 나 초 등 학 교 장)
     derived: dict[str, str] = {}
+    plain = doc.text.plain()
     for key in sorted(holders):
-        value = values.get(key, "")
+        value = _drop_repeat(values.get(key, ""), _line_above(plain, key))
         if not value.strip() and key in made:
             value = derived[key] = made[key]
         shown = value if value.strip() else defaults.get(key, value)
@@ -314,13 +410,18 @@ def fill(data: dict[str, Any], kit_dir: str | Path, output: str | Path) -> dict[
             blank.append(roster)
 
     # 서식 표는 대개 '글자처럼 취급'이라 한/글이 쪽에서 나누지 않고 아래를 잘라 버린다(명단이 길면 뒷사람이 인쇄되지 않음).
-    # 칸을 다 채운 뒤 쪽보다 길어진 표만 쪽을 넘어 흐르게 고친다(python-hwpx tables.fix_page_overflow).
-    flowed = doc.tables.fix_page_overflow()
+    original = None
+    if "scope" not in inspect.signature(doc.tables.fix_page_overflow).parameters:
+        original = _cut_indices(kit_dir / spec["파일"]) if doc.tables.all else set()
+    flowed, still_cut = _flow_new_tables(doc, original)
+    notices = []
     out = Path(output)
     out.parent.mkdir(parents=True, exist_ok=True)
-    doc.save(out)
-    return {"ok": not failed, "서식": name, "output": str(out), "채움": filled, "빈칸": blank,
-            "실패": failed, "따라채움": derived, "명단": rosters, "쪽넘김표": len(flowed), "visualComplete": None}
+    receipt = doc.save(out)
+    if still_cut or any("table-taller-than-page" in note for note in receipt.notices):
+        notices.append("원래부터 쪽을 넘는 표의 배치를 유지했습니다. 마지막 행을 확인해 주세요.")
+    return {"ok": not failed, **({"경고": notices} if notices else {}), "서식": name, "output": str(out), "채움": filled, "빈칸": blank,
+            "실패": failed, "따라채움": derived, "명단": rosters, "쪽넘김표": flowed, "visualComplete": None}
 
 
-from .merge import merge  # noqa: E402 — 명단 일괄(상장·임명장): 한 사람 한 장
+from .merge import merge as merge  # noqa: E402 — 명단 일괄(상장·임명장): 한 사람 한 장
